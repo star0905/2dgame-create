@@ -9,7 +9,7 @@ from math import hypot
 from sprite import ASSETS, image_for
 from pico2d import draw_rectangle
 from door_art import draw_door
-from mansion_art import draw_extension, work_passage
+from mansion_art import draw_extension, draw_kitchen, work_passage
 
 SCREEN_W, SCREEN_H = 960, 640
 VIEW_W, VIEW_H = 920, 490
@@ -118,8 +118,9 @@ ROOMS = {
                     (Door('현관', (757, 467), (0, -1), 24, 'foyer', (233, 183)),
                      Door('주방', (469, 296), (-1, 0), 36, 'kitchen', (1457, 309)),
                      Door('복도', (1036, 296), (1, 0), 22, 'hall', (538, 780)))),
-    'kitchen': Room('주방', (1088, 59, 1512, 485), (1106, 224, 1485, 462),
-                    ((1106, 224, 1187, 296, 0), (1221, 308, 1320, 356, 4),
+    'kitchen': Room('주방', (1088, 59, 1512, 485), (1106, 157, 1485, 462),
+                    ((1106, 157, 1195, 212, 0), (1106, 230, 1195, 285, 0),
+                     (1106, 303, 1195, 358, 0), (1221, 308, 1320, 356, 4),
                      (1112, 416, 1158, 457, 0), (1162, 437, 1191, 460, 0),
                      (1195, 435, 1241, 460, 2)),
                     (Door('연회장', (1485, 310), (1, 0), 36, 'banquet', (493, 296)),)),
@@ -149,8 +150,8 @@ ROOMS = {
 ROOMS.update({
     'service': Room('사용인 복도', (0, 0, 800, 420), (20, 90, 780, 400),
                     ((270, 90, 350, 265, 3), (490, 225, 570, 400, 3)),
-                    (Door('주방 작업구역', (780, 245), (1, 0), 27, 'kitchen', (1135, 350)),
-                     Door('서재 보조문', (20, 245), (-1, 0), 27, 'study', (416, 840)))),
+                    (Door('주방 작업구역', (20, 245), (-1, 0), 27, 'kitchen', (1300, 185)),
+                     Door('서재 보조문', (780, 245), (1, 0), 27, 'study', (73, 840)))),
     'security_lobby': Room('금고실 앞 경비 구역', (0, 0, 800, 420), (20, 90, 780, 400),
                     ((360, 185, 440, 300, 8),),
                     (Door('복도', (20, 245), (-1, 0), 27, 'hall', (979, 779)),
@@ -161,11 +162,11 @@ ROOMS.update({
                      (360, 235, 440, 285, 5)),
                     (Door('경비 구역', (400, 400), (0, -1), 27, 'security_lobby', (400, 120)),)),
 })
-# Opposing door faces keep held movement pointing into the destination room.
+# Kitchen turns upward into the left end of the staff corridor; study is to its right.
 ROOMS['kitchen'] = replace(ROOMS['kitchen'], doors=ROOMS['kitchen'].doors + (
-    Door('사용인 복도', (1106, 350), (-1, 0), 23, 'service', (750, 245)),))
+    Door('사용인 복도', (1300, 157), (0, 1), 28, 'service', (50, 245)),))
 ROOMS['study'] = replace(ROOMS['study'], doors=ROOMS['study'].doors + (
-    Door('사용인 복도', (444, 840), (1, 0), 23, 'service', (50, 245)),))
+    Door('사용인 복도', (47, 840), (-1, 0), 23, 'service', (750, 245)),))
 ROOMS['hall'] = replace(ROOMS['hall'], doors=ROOMS['hall'].doors[:-1] + (
     Door('경비 구역 · 출입 제한', (1008, 779), (1, 0), 25, 'security_lobby', (50, 245)),))
 ROOMS['vault'] = replace(ROOMS['vault'], doors=(
@@ -210,6 +211,10 @@ class MansionMap:
     def draw(self):
         name = self.stage.current_room
         room = ROOMS[name]
+        if name == 'kitchen':
+            draw_kitchen(room)
+            self.draw_doors(room)
+            return
         if name in ('service', 'security_lobby', 'security_room'):
             self.draw_extension(name, room)
             self.draw_doors(room)

@@ -17,6 +17,9 @@ SPRITES = {
     'bookcase': (1126, 498, 1210, 598),
     'cupboard': (652, 659, 725, 734),
     'console_desk': (550, 675, 644, 735),
+    'sink': (550, 506, 642, 578),
+    'stove': (641, 500, 688, 578),
+    'prep_counter': (688, 502, 781, 578),
     'window': (985, 314, 1030, 390),
 }
 
@@ -59,7 +62,9 @@ def tile(room, source, area, step=64):
         for x in range(left, right, step):
             w, h = min(step, right - x), min(step, bottom - y)
             cx, cy = room.point(x + w / 2, y + h / 2)
-            sheet.clip_draw(sx, 768 - sy - sh, sw, sh, cx, cy,
+            sample_w = max(1, round(sw * w / step))
+            sample_h = max(1, round(sh * h / step))
+            sheet.clip_draw(sx, 768 - sy - sample_h, sample_w, sample_h, cx, cy,
                             w * room.scale + .5, h * room.scale + .5)
 
 
@@ -136,8 +141,35 @@ def draw_extension(room, name):
 def work_passage(room, door):
     """A newly found lateral passage cuts the wall instead of floating over it."""
     x, y = door.point
-    if room.label == '주방':
-        source = (970, 135, 136, 136)
+    if not door.direction[0]:
+        tile(room, (988, 135, 136, 136),
+             (x - door.span, room.crop[1], x + door.span, y + 4), step=136)
     else:
-        source = WOOD_FLOOR
-    tile(room, source, (x - 14, y - door.span, x + 14, y + door.span))
+        tile(room, WOOD_FLOOR, (x - 14, y - door.span, x + 14, y + door.span))
+
+
+def draw_kitchen(room):
+    """Keep the kitchen art upright while turning its counter arrangement left."""
+    left, top, right, bottom = room.floor
+    tile(room, (988, 135, 136, 136), (left, top, right, bottom), step=136)
+    tile(room, (24, 22, 220, 110), (1088, 59, 1512, top), step=106)
+    panel(room, WOOD_TRIM, (1088, top - 10, 1512, top))
+    panel(room, WOOD_TRIM, (1088, top, left, 475))
+    panel(room, WOOD_TRIM, (right, top, 1512, 475))
+    panel(room, WOOD_TRIM, (left, bottom, right, 475))
+    banquet = next(d for d in room.doors if d.target == 'banquet')
+    tile(room, (988, 135, 136, 136),
+         (right, banquet.point[1] - banquet.span, 1512, banquet.point[1] + banquet.span), step=136)
+    for sprite, box in zip(('sink', 'stove', 'prep_counter'), room.furniture[:3]):
+        furniture(room, sprite, box, rise=25)
+    # Reuse the original kitchen island and crates, anchored to their unchanged feet.
+    image = image_for(ASSETS / 'rooms' / 'kitchen.png')
+    for source, area in (
+            ((130, 237, 108, 73), (1218, 283, 1326, 356)),
+            ((23, 350, 51, 55), (1110, 402, 1161, 457)),
+            ((74, 377, 30, 27), (1162, 433, 1192, 460)),
+            ((104, 374, 50, 30), (1194, 430, 1244, 460))):
+        sx, sy, sw, sh = source
+        x0, y0, x1, y1 = room.rect(area)
+        image.clip_draw(sx, 426 - sy - sh, sw, sh, (x0 + x1) / 2, (y0 + y1) / 2,
+                        x1 - x0, y1 - y0)

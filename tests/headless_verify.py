@@ -1049,10 +1049,10 @@ print('PASS: keypad geometry, SDL mouse coordinates, hover, mixed input, length 
 # Service passage portals must not bounce a player back while a direction is held.
 # Test real Player.update movement, not just walkable endpoints or graph links.
 for source, start, key, destination in (
-        ('kitchen', (1135, 350), sdl.SDLK_a, 'service'),
-        ('service', (750, 245), sdl.SDLK_d, 'kitchen'),
-        ('study', (416, 840), sdl.SDLK_d, 'service'),
-        ('service', (50, 245), sdl.SDLK_a, 'study')):
+        ('kitchen', (1300, 185), sdl.SDLK_w, 'service'),
+        ('service', (50, 245), sdl.SDLK_a, 'kitchen'),
+        ('study', (73, 840), sdl.SDLK_a, 'service'),
+        ('service', (750, 245), sdl.SDLK_d, 'study')):
     portal_stage = Stage(current_room=source, service_discovered=True)
     walker = Player(portal_stage)
     walker.x, walker.y = ROOMS[source].point(*start)
@@ -1075,8 +1075,8 @@ play_mode.dialogue.pages = []
 assert not play_mode.stage.service_discovered
 play_mode.stage.current_room = 'kitchen'
 actor = play_mode.player
-actor.x, actor.y = ROOMS['kitchen'].point(1135, 350)
-actor.keys.add(sdl.SDLK_a)
+actor.x, actor.y = ROOMS['kitchen'].point(1300, 185)
+actor.keys.add(sdl.SDLK_w)
 for _ in range(12):
     actor.update(0.05)
 assert play_mode.stage.current_room == 'kitchen'
@@ -1089,14 +1089,14 @@ play_mode.draw()
 assert '작업용 문' in captions and '사용인 복도' not in captions
 play_mode.text = original_text
 # Door investigation itself is a valid discovery clue; no consumable is required.
-actor.x, actor.y = ROOMS['kitchen'].point(1125, 350)
+actor.x, actor.y = ROOMS['kitchen'].point(1300, 179)
 assert play_mode._nearest_interactable().name == 'work_door_kitchen'
 press(sdl.SDLK_e)
 assert play_mode.stage.service_discovered and play_mode.investigation.charges == 0
 assert play_mode.dialogue.active
 while play_mode.dialogue.active:
     play_mode.dialogue.advance()
-actor.keys.add(sdl.SDLK_a)
+actor.keys.add(sdl.SDLK_w)
 for _ in range(12):
     actor.update(0.05)
 assert play_mode.stage.current_room == 'service'
@@ -1153,7 +1153,7 @@ assert s.suspicion == 1 and monitor.disabled_remaining == 44.0
 game_framework.change_mode(play_mode)
 play_mode.dialogue.pages = []
 expert = play_mode.npcs[2]
-expert.move_to_room('kitchen', [(1135, 350)])
+expert.move_to_room('kitchen', [(1300, 185)])
 play_mode.stage.robbery_triggered = True
 play_mode.stage.current_room = 'study'
 actor = play_mode.player
@@ -1251,7 +1251,7 @@ for discovered in (False, True):
         play_mode.stage.current_room = name
         play_mode.draw()
     assert [len(t.drawn) for t in textures] == before
-    closed_image = image_for(ASSETS / 'doors' / 'side_closed.png')
+    closed_image = image_for(ASSETS / 'doors' / 'front_closed.png')
     before = len(closed_image.drawn)
     play_mode.stage.current_room = 'kitchen'
     play_mode.draw()
@@ -1269,3 +1269,32 @@ for name in ('service', 'security_lobby', 'security_room'):
         cx, cy = ROOMS[name].point((left + right) / 2, (top + bottom) / 2)
         assert ROOMS[name].blocks_furniture(cx, cy, 11)
 print('PASS: positive atlas draw sizes and furniture footprints retained in all three refurbished rooms')
+
+# The requested topology is kitchen-up -> corridor-left-to-right -> study-left.
+kitchen = ROOMS['kitchen']
+service = ROOMS['service']
+study = ROOMS['study']
+up_gate = next(d for d in kitchen.doors if d.target == 'service')
+assert up_gate.direction == (0, 1) and up_gate.point[1] == kitchen.floor[1]
+assert next(d for d in service.doors if d.target == 'kitchen').direction == (-1, 0)
+assert next(d for d in service.doors if d.target == 'study').direction == (1, 0)
+assert next(d for d in study.doors if d.target == 'service').direction == (-1, 0)
+for discovered in (False, True):
+    for offset in (-25, -13, 0, 13, 25):
+        s = Stage(current_room='kitchen', service_discovered=discovered)
+        walker = Player(s)
+        walker.x, walker.y = kitchen.point(up_gate.point[0] + offset, 195)
+        walker.keys.add(sdl.SDLK_w)
+        for _ in range(12):
+            walker.update(.05)
+            assert s.can_move(walker.x, walker.y)
+        assert s.current_room == ('service' if discovered else 'kitchen')
+# The moved study-side gate can still be discovered using E.
+game_framework.change_mode(play_mode)
+play_mode.dialogue.pages = []
+play_mode.stage.current_room = 'study'
+play_mode.player.x, play_mode.player.y = study.point(73, 840)
+assert play_mode._nearest_interactable().name == 'work_door_study'
+press(sdl.SDLK_e)
+assert play_mode.stage.service_discovered
+print('PASS: top kitchen gate at full width, left-to-right staff corridor, study-left entrance and relocated E discovery')
