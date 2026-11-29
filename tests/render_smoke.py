@@ -23,8 +23,17 @@ args=parser.parse_args()
 frames=TemporaryDirectory(prefix='crimegame-render-')
 out=args.output or Path(frames.name)
 out.mkdir(parents=True,exist_ok=True)
-for discovered in (False,True):
- play_mode.stage.service_discovered=discovered
+from music import music
+from sdl2.sdlmixer import Mix_PlayingMusic
+assert Mix_PlayingMusic() == 1
+assert music.current == 'calm' and music.available
+for state in ('closed', 'open', 'urgent'):
+ play_mode.stage.service_discovered = state != 'closed'
+ if state == 'urgent':
+  play_mode.stage.finish_preparation()
+  for _ in range(20): play_mode.ambience.update(.05, play_mode.stage)
+  assert music.current == 'urgent' and music.available
+  assert Mix_PlayingMusic() == 1 and music.cache['urgent'].get_volume() > 0
  for name,room in ROOMS.items():
   play_mode.stage.current_room=name
   left,top,right,bottom=room.floor
@@ -35,8 +44,8 @@ for discovered in (False,True):
   assert result==0,SDL_GetError()
   im=Image.frombytes('RGBA',(960,640),bytes(pixels))
   assert im.getbbox()
-  im.save(out/(name+('_open' if discovered else '_closed')+'.png'))
+  im.save(out/(name+'_'+state+'.png'))
 play_mode.finish();p.close_canvas()
-print('PASS: real pico2d/SDL software-rendered all 9 rooms before/after service discovery')
+print('PASS: real SDL rendered all 9 rooms: closed/open/urgent, with calm and urgent OGG playback')
 
 frames.cleanup()

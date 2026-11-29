@@ -6,12 +6,14 @@ from rooms import SCREEN_W, SCREEN_H
 from ui import text
 import game_framework
 import game_settings
+from music import music
 
 
 def init():
     global background, selected_row
     background = image_for(ASSETS / 'title.png')
     selected_row = 0
+    music.select('calm', immediate=True)
 
 
 def finish():
@@ -25,6 +27,8 @@ def handle_events():
             game_framework.quit_game()
             return
         if event.type != SDL_KEYDOWN:
+            continue
+        if music.handle_key(event.key):
             continue
         if event.key == SDLK_ESCAPE:
             game_framework.quit_game()
@@ -44,7 +48,7 @@ def handle_events():
 
 
 def update():
-    pass
+    music.update(game_framework.frame_time)
 
 
 def draw():
@@ -61,6 +65,7 @@ def draw():
     text(215, 185, '준비 시간', 22, (245, 225, 192))
     text(455, 185, f'<  {game_settings.clock(game_settings.preparation_seconds)}  >', 24)
     text(215, 128, '노멀 3분 / 하드 1분 · 난이도는 준비 시간 기준', 17, (211, 196, 179))
-    text(215, 91, '↑↓ 항목 선택   ←→ 변경   시간은 15초씩 조정', 17)
-    text(292, 51, 'Enter / Space  사건 재현 시작', 21, (255, 221, 151))
+    text(215, 100, '↑↓ 항목 선택   ←→ 변경   시간은 15초씩 조정', 17)
+    text(215, 73, f'M 음악 {"끄기" if not game_settings.music_muted else "켜기"}   - / + 음량 {round(game_settings.music_volume * 100 / 128)}%', 14, (211, 196, 179))
+    text(292, 37, 'Enter / Space  사건 재현 시작', 21, (255, 221, 151))
     update_canvas()
