@@ -115,7 +115,9 @@ def _nearest_interactable():
     for obj in npcs + items + props + investigation.files + investigation.documents:
         if obj.room != stage.current_room or not obj.visible:
             continue
-        dx, dy = obj.x - player.x, obj.y - player.y
+        target_x, target_y = (obj.interaction_position(player.x, player.y)
+                              if isinstance(obj, SceneRecord) else (obj.x, obj.y))
+        dx, dy = target_x - player.x, target_y - player.y
         distance = hypot(dx, dy)
         if distance <= INTERACT_RANGE:
             # A modest preference for facing the target helps with nearby
