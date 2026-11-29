@@ -86,11 +86,10 @@ hazard=stage.hazard_of(p)
 assert hazard==('knife_outside_kitchen',2)
 p.held_item='jewel'
 assert stage.hazard_of(p)[1]==2
-assert stage.robbery_outcome()[0]==False
+assert stage.robbery_outcome()[0] is True and not stage.safe_open
+assert stage.safe_open_remaining == 6 and stage.alarm_active
 assert stage.robbery_triggered
-stage.athlete_unavailable=True
-stage.security_disabled=True
-stage.photographer_busy=True
+stage = Stage(athlete_unavailable=True, security_disabled=True, photographer_busy=True)
 assert stage.robbery_outcome()[0]==True and stage.safe_open
 
 title_mode.init()
@@ -171,6 +170,7 @@ coffee = play_mode.items[2]
 play_mode.player.x, play_mode.player.y = 450, 375
 npc.x, npc.y = 450, 318
 coffee.x, coffee.y = 450, 435
+coffee.interaction_surface = None  # This fixture moves the item off its furniture.
 play_mode.player.sprite.set_facing('up')
 assert play_mode._nearest_interactable() is coffee
 play_mode.player.sprite.set_facing('down')
@@ -578,6 +578,10 @@ def ready_robbery():
     press(sdl.SDLK_e)
     assert play_mode.player.held_item == 'jewel'
     assert play_mode.pursuit.active
+    assert {n.character for n in play_mode.pursuit.pursuers} == {'it_expert', 'planner'}
+    play_mode.stage.photographer_busy = False
+    play_mode.stage.photographer_remaining = 0
+    play_mode.pursuit.start(play_mode.stage, play_mode.npcs)
     assert {n.character for n in play_mode.pursuit.pursuers} == {'it_expert', 'planner', 'photographer'}
     return play_mode.pursuit
 
@@ -823,6 +827,7 @@ play_mode.player.x, play_mode.player.y = expert.x, expert.y
 assert not play_mode.pursuit.start(play_mode.stage, play_mode.npcs)
 assert not expert.pursuing
 play_mode.stage.robbery_triggered = True
+play_mode.stage.jewel_taken = True
 assert play_mode.pursuit.start(play_mode.stage, play_mode.npcs)
 play_mode.pursuit.delay = 0
 play_mode.pursuit.pursuers = [expert]
@@ -1155,6 +1160,7 @@ play_mode.dialogue.pages = []
 expert = play_mode.npcs[2]
 expert.move_to_room('kitchen', [(1300, 185)])
 play_mode.stage.robbery_triggered = True
+play_mode.stage.jewel_taken = True
 play_mode.stage.current_room = 'study'
 actor = play_mode.player
 actor.x, actor.y = ROOMS['study'].point(350, 840)
@@ -1377,6 +1383,7 @@ for facing, point in (('down', (1290, 270)), ('up', (1290, 376)),
         actor.x, actor.y = ROOMS['kitchen'].point(*point)
         actor.sprite.set_facing(facing)
         actor.held_item = 'knife'
+        next(i for i in play_mode.items if i.item_name == 'knife').visible = False
         assert play_mode.stage.can_move(actor.x, actor.y), (facing, point)
         memo = next(d for d in play_mode.investigation.documents if d.record_id == 'delivery_memo')
         assert play_mode._nearest_interactable() is memo, (facing, point)
@@ -1394,3 +1401,134 @@ for doc in play_mode.investigation.documents:
     if doc.record_id != 'delivery_memo':
         assert doc.interaction_position(actor.x, actor.y) == (doc.x, doc.y)
 print('PASS: delivery memo E access above/below/left/right before/after preparation, hint/route discovery, no consumption and range limit')
+
+# Every preparation combination must start a playable robbery, with real obstacles.
+from itertools import product
+for athlete_done, security_done, photo_done in product((False, True), repeat=3):
+    game_framework.change_mode(play_mode)
+    play_mode.dialogue.pages = []
+    st = play_mode.stage
+    st.athlete_unavailable = athlete_done
+    st.security_disabled = security_done
+    st.photographer_busy = photo_done
+    st.photographer_remaining = 45 if photo_done else 0
+    play_mode.npcs[1].sleeping = athlete_done
+    actor = play_mode.player
+    actor.held_item = 'knife'
+    owner = play_mode.npcs[0]
+    st.current_room = 'vault'
+    actor.x, actor.y = owner.x, owner.y
+    press(sdl.SDLK_e)
+    assert game_framework.current_mode is play_mode and st.robbery_triggered
+    assert st.alarm_active == (not security_done)
+    expected = set()
+    if not athlete_done: expected.add('athlete')
+    if not photo_done: expected.add('photographer')
+    if not security_done: expected.update(('it_expert', 'planner'))
+    assert {n.character for n in play_mode.pursuit.pursuers} == expected
+    safe = play_mode.props[0]
+    actor.x, actor.y = safe.x, safe.y
+    if not security_done:
+        press(sdl.SDLK_e)
+        assert actor.held_item is None and not play_mode.input_code_mode
+        assert st.safe_open_remaining == 6 and not st.safe_open
+        st.update(3)
+        assert not st.safe_open
+        st.update(3)
+    press(sdl.SDLK_e)
+    assert st.safe_open and actor.held_item == 'jewel'
+    assert {'it_expert', 'planner'} <= {n.character for n in play_mode.pursuit.pursuers}
+# Temporary photographer preparation suppresses pursuit until its actual expiry.
+game_framework.change_mode(play_mode)
+play_mode.dialogue.pages = []
+st = play_mode.stage
+st.athlete_unavailable = st.security_disabled = st.photographer_busy = True
+st.photographer_remaining = .1
+st.robbery_outcome()
+play_mode.pursuit.start(st, play_mode.npcs)
+assert not play_mode.pursuit.active
+st.update(.2)
+play_mode.pursuit.start(st, play_mode.npcs)
+assert {n.character for n in play_mode.pursuit.pursuers} == {'photographer'}
+# An unprepared athlete really navigates and captures, rather than failing a check.
+game_framework.change_mode(play_mode)
+play_mode.dialogue.pages = []
+st = play_mode.stage
+st.security_disabled = st.photographer_busy = True
+st.photographer_remaining = 45
+st.robbery_outcome()
+chase = play_mode.pursuit
+chase.start(st, play_mode.npcs)
+assert [n.character for n in chase.pursuers] == ['athlete']
+chase.delay = 0
+st.current_room = 'foyer'
+play_mode.player.x, play_mode.player.y = ROOMS['foyer'].point(233, 357)
+for _ in range(600):
+    caught = chase.update(.05, st, play_mode.player)
+    if caught: break
+assert caught is play_mode.npcs[1]
+print('PASS: all 8 robbery preparations stay playable; alarm delay, early pursuit, delayed photographer and actual athlete capture')
+
+# Furniture-backed tools use the same access rule, with explicit target cycling.
+item_approaches = {
+ 'knife': [('down',(1260,270)),('up',(1260,373)),('right',(1208,332)),('left',(1337,332))],
+ 'sleeping_pills': [('down',(285,708)),('up',(285,843)),('right',(177,790)),('left',(332,790))],
+ 'coffee': [('down',(993,203)),('up',(993,270)),('right',(948,237))],
+}
+for item_name, approaches in item_approaches.items():
+    for facing, point in approaches:
+        game_framework.change_mode(play_mode)
+        play_mode.dialogue.pages = []
+        item = next(i for i in play_mode.items if i.item_name == item_name)
+        st, actor = play_mode.stage, play_mode.player
+        st.current_room = item.room
+        actor.x, actor.y = ROOMS[item.room].point(*point)
+        actor.sprite.set_facing(facing)
+        assert st.can_move(actor.x, actor.y), (item_name, point)
+        assert item in play_mode._interaction_candidates(), (item_name, point)
+        for _ in range(len(play_mode._interaction_candidates())):
+            if play_mode._nearest_interactable() is item: break
+            press(9)
+        assert play_mode._nearest_interactable() is item
+        press(sdl.SDLK_e)
+        assert actor.held_item == item_name and not item.visible
+        press(sdl.SDLK_q)
+        dropped = play_mode.items[-1]
+        assert dropped.dropped and dropped.interaction_surface is None
+        press(sdl.SDLK_e)
+        assert actor.held_item == item_name
+print('PASS: tools readable from every reachable furniture side, Tab disambiguation and physical dropped-item pickup')
+
+# Spatial hints follow real walkable routes and unlock a hidden door through observation.
+from aftermath import TRACES, reconstructed_path
+for room_name, (_, point, _) in TRACES.items():
+    room = ROOMS[room_name]
+    assert walkable(room_name, *room.point(*point)), (room_name, point)
+    route = reconstructed_path(room_name)
+    assert len(route) > 1, room_name
+    for a, b in zip(route, route[1:]):
+        assert clear_segment(room_name, a, b), room_name
+    case = Investigation()
+    case.x, case.y = room.point(*point)
+    case.inspect(room_name)
+    assert room_name in case.trace_notes
+    case.draw_scene(room_name)
+game_framework.change_mode(play_mode)
+play_mode.dialogue.pages = []
+st, case = play_mode.stage, play_mode.investigation
+st.current_room = 'kitchen'
+case.charges = 1
+play_mode.player.x, play_mode.player.y = ROOMS['kitchen'].point(1300,185)
+press(ord('h'))
+assert case.active and case.charges == 0
+case.x, case.y = ROOMS['kitchen'].point(*TRACES['kitchen'][1])
+press(sdl.SDLK_e)
+assert st.service_discovered and case.service_hint_found
+assert 'kitchen' in case.trace_notes
+# Ordinary evidence and extra traces remain separate, allowing new deductions.
+for room_name, (_, point, _) in EVIDENCE.items():
+    case.x, case.y = ROOMS[room_name].point(*point)
+    case.inspect(room_name)
+assert sum(entry[0] == '재구성 추론' for entry in case.notebook_entries()) == 2
+assert case.charges == 0
+print('PASS: walkable aftermath traces/footprints, H-based staff-route discovery, separate notes and cross-room deductions')

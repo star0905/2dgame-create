@@ -1,5 +1,6 @@
 """Mansion case with a fixed camera for each room."""
 from math import hypot
+from interaction import interaction_position
 from phase_feedback import PhaseFeedback
 from music import music
 from safe_keypad import button_at, draw_keypad
@@ -27,13 +28,16 @@ from ui import text
 # Opening-event month/day inferred from ordinary records; entered manually.
 DEMO_SAFE_CODE = '1125'
 INTERACT_RANGE = 74
+interaction_choice = 0
+interaction_context = None
 FACING_VECTORS = {'up': (0, 1), 'down': (0, -1), 'left': (-1, 0), 'right': (1, 0)}
 
 
 def init():
     global stage, player, npcs, items, props, message, input_code_mode, entered_code, msg_timer
     global notice_text, notice_timer, investigation, dialogue, pursuit, surveillance
-    global safe_feedback, hovered_safe_key, ambience
+    global safe_feedback, hovered_safe_key, ambience, interaction_choice, interaction_context
+    interaction_choice, interaction_context = 0, None
     investigation = Investigation()
     pursuit = Pursuit()
     surveillance = Surveillance()
@@ -60,11 +64,14 @@ def init():
     npcs[5].set_patrol([('banquet', (585, 220), 4), ('study', (350, 820), 5)])
     items = [
         WorldItem('knife', 'kitchen', *ROOMS['kitchen'].point(1260, 372),
-                  display_position=ROOMS['kitchen'].point(1260, 296)),
+                  display_position=ROOMS['kitchen'].point(1260, 296),
+                  interaction_surface=(1221, 308, 1320, 356)),
         WorldItem('sleeping_pills', 'study', *ROOMS['study'].point(332, 786),
-                  display_position=ROOMS['study'].point(285, 782)),
+                  display_position=ROOMS['study'].point(285, 782),
+                  interaction_surface=(193, 751, 311, 824)),
         WorldItem('coffee', 'banquet', *ROOMS['banquet'].point(994, 270),
-                  display_position=ROOMS['banquet'].point(993, 217)),
+                  display_position=ROOMS['banquet'].point(993, 217),
+                  interaction_surface=(965, 220, 1021, 254)),
     ]
     props = [
         FixedProp('safe', 'vault', *ROOMS['vault'].point(1231, 734), '금고'),
@@ -109,22 +116,46 @@ def _end(won, reason, *, abandoned=False):
     game_framework.change_mode(result_mode)
 
 
-def _nearest_interactable():
+def _interaction_candidates():
     facing_x, facing_y = FACING_VECTORS[player.sprite.facing]
     candidates = []
     for obj in npcs + items + props + investigation.files + investigation.documents:
         if obj.room != stage.current_room or not obj.visible:
             continue
-        target_x, target_y = (obj.interaction_position(player.x, player.y)
-                              if isinstance(obj, SceneRecord) else (obj.x, obj.y))
+        target_x, target_y = interaction_position(obj, player.x, player.y)
         dx, dy = target_x - player.x, target_y - player.y
         distance = hypot(dx, dy)
         if distance <= INTERACT_RANGE:
             # A modest preference for facing the target helps with nearby
             # objects without making interactions depend on an exact angle.
             alignment = (dx * facing_x + dy * facing_y) / max(1, distance)
-            candidates.append((distance - 16 * alignment, obj))
-    return min(candidates, key=lambda candidate: candidate[0])[1] if candidates else None
+            score = distance - 16 * alignment
+            if getattr(obj, 'interaction_surface', None) is not None:
+                visible = getattr(obj, 'display_position', None)
+                if visible is None:
+                    visible = (getattr(obj, 'display_x', obj.x), getattr(obj, 'display_y', obj.y))
+                # Several objects may share one table: prefer the visible item nearby.
+                score += min(14, .1 * hypot(visible[0] - player.x, visible[1] - player.y))
+            candidates.append((score, obj))
+    return [candidate[1] for candidate in sorted(candidates, key=lambda candidate: candidate[0])]
+
+
+def _nearest_interactable():
+    global interaction_choice, interaction_context
+    candidates = _interaction_candidates()
+    context = (stage.current_room, round(player.x / 8), round(player.y / 8),
+               player.sprite.facing, tuple(id(obj) for obj in candidates))
+    if context != interaction_context:
+        interaction_choice, interaction_context = 0, context
+    return candidates[interaction_choice % len(candidates)] if candidates else None
+
+
+def _cycle_interactable():
+    global interaction_choice
+    _nearest_interactable()
+    candidates = _interaction_candidates()
+    if candidates:
+        interaction_choice = (interaction_choice + 1) % len(candidates)
 
 
 def _interaction_hint(target):
@@ -188,6 +219,7 @@ def _interact_npc(npc):
             stage.finish_preparation()
             ambience.sync(stage)
             passed, explanation = stage.robbery_outcome()
+            pursuit.start(stage, npcs)
             if passed:
                 _say('강도 이벤트 성공: ' + explanation, 10)
             else:
@@ -214,6 +246,8 @@ def _interact_prop(prop):
                 _jewel_acquired()
             else:
                 _say('보석을 들려면 현재 물건을 [Q]로 내려놓으세요.')
+        elif stage.robbery_triggered:
+            _say(f'금고 개방 중입니다. 남은 시간 {stage.safe_open_remaining:.1f}초. 접근하는 사람들을 피하세요.', 5)
         else:
             input_code_mode = True
             entered_code = ''
@@ -284,7 +318,8 @@ def _resume_photographer():
 
 
 def _jewel_acquired():
-    if pursuit.start(stage, npcs):
+    pursuit.start(stage, npcs)
+    if pursuit.active:
         player.keys.clear()
         _say('보석을 가져가자 저택 곳곳에서 다급한 발소리가 들립니다! 현관으로 탈출하세요.', 10)
     else:
@@ -380,12 +415,17 @@ def handle_events():
                     player.keys.clear()
                 elif event.key == SDLK_e:
                     response = investigation.inspect(stage.current_room)
+                    if investigation.service_hint_found:
+                        stage.discover_service()
                     _say(response, 8)
-                    if stage.current_room == 'hall' and response.startswith('흔적을 수첩'):
+                    if stage.current_room == 'hall' and investigation.last_inspected_kind == 'evidence' and response.startswith('흔적을 수첩'):
                         _speak(ATHLETE_TESTIMONY)
             continue
         if input_code_mode:
             _handle_safe_input(event)
+            continue
+        if event.type == SDL_KEYDOWN and event.key == 9:  # SDL Tab
+            _cycle_interactable()
             continue
         player.handle_event(event)
         if event.type == SDL_KEYDOWN:
@@ -439,8 +479,11 @@ def update():
         return
     was_preparing = stage.can_prepare
     photographer_was_busy = stage.photographer_busy
+    safe_was_open = stage.safe_open
     stage.update(dt)
     ambience.sync(stage)
+    if not safe_was_open and stage.safe_open and stage.robbery_triggered:
+        _say('금고가 열렸습니다. [E]로 보석을 가져갈 수 있습니다.', 8)
     if photographer_was_busy and not stage.photographer_busy and not pursuit.active:
         _resume_photographer()
         _say('사진작가가 장비 점검을 마치고 연회장으로 돌아옵니다.', 6)
@@ -465,6 +508,7 @@ def update():
     if stage.suspicion >= 4:
         _end(False, SUSPICION_FAILURE)
         return
+    pursuit.start(stage, npcs)
     captor = pursuit.update(dt, stage, player)
     if captor is not None:
         _end(False, f'{captor.display_name}에게 붙잡혔습니다. 이 동선이었다면 범인은 현관에 도착하지 못했겠군요. 다른 탈출 방법을 생각해 봐야겠습니다.')
@@ -495,7 +539,16 @@ def draw():
                 continue  # The background door and its caption already show this prop.
             obj.draw()
 
-    ambience.draw(stage.room)
+    if not investigation.active:
+        target = _nearest_interactable()
+        if isinstance(target, (WorldItem, SceneRecord)):
+            display = getattr(target, 'display_position', None)
+            if display is None:
+                display = ((target.display_x, target.display_y + 11) if isinstance(target, SceneRecord)
+                           else (target.x, target.y + 12))
+            x, y = map(int, display)
+            draw_rectangle(x - 20, y - 20, x + 20, y + 20, 237, 204, 123)
+        ambience.draw(stage.room)
     for door in stage.room.doors:
         x, y = door.caption_position(stage.room)
         restricted = door.target in ('vault', 'security_lobby', 'security_room') and stage.vault_restricted
@@ -514,20 +567,34 @@ def draw():
     text(24, 624, f'{period}  ·  {stage.room.label}', 22, (255, 243, 207))
     text(765, 623, f'의심도  {stage.suspicion} / 4', 19,
          (249, 151, 154) if stage.suspicion >= 3 else (253, 240, 190))
-    phase = '추적 중 · 탈출' if pursuit.active else ('준비 ' + game_settings.clock(stage.preparation_remaining) if stage.can_prepare else '● 준비 종료')
+    pursuit_phase = '개방 대기' if stage.safe_open_remaining > 0 else ('보석 확보' if not stage.jewel_taken else '탈출')
+    phase = ('추적 중 · ' + pursuit_phase) if pursuit.active else ('준비 ' + game_settings.clock(stage.preparation_remaining) if stage.can_prepare else '● 준비 종료')
     text(390, 622, f'{game_settings.LABELS[stage.difficulty]} · {phase}', 19,
          (255, 117, 108) if not stage.can_prepare else ((255, 159, 137) if stage.preparation_remaining <= 30 else (255, 231, 177)))
     if surveillance.disabled_remaining > 0:
         text(24, 590, f'카메라 정지 {surveillance.disabled_remaining:.0f}초', 15, (153, 215, 188))
     if notice_timer > 0:
         text(280, 590, notice_text, 14, (249, 151, 145))
+    if not investigation.active:
+        draw_rectangle(20, 95, 940, 121, 29, 23, 22, filled=True)
+        athlete_status = '수면 중' if stage.athlete_unavailable else '활동 중'
+        alarm_status = '경보 발생' if stage.alarm_active else ('점검 중' if stage.security_disabled else '작동 중')
+        photo_status = f'장비 점검 {stage.photographer_remaining:.0f}초' if stage.photographer_busy else '촬영 중'
+        text(28, 112, f'선수: {athlete_status}   |   금고 경보: {alarm_status}   |   사진작가: {photo_status}', 15, (255, 159, 137) if 0 < stage.photographer_remaining <= 10 else (238, 212, 177))
+        if pursuit.active:
+            text(825, 112, f'추적 {len(pursuit.pursuers)}명', 15, (249, 151, 145))
+        if stage.safe_open_remaining > 0:
+            text(340, 480, f'금고 개방 중  {stage.safe_open_remaining:.1f}초', 19, (255, 151, 122))
     draw_rectangle(0, 0, 959, 93, 29, 23, 22, 255, filled=True)
     held = ITEM_LABELS.get(player.held_item, '없음')
     text(24, 82, f'소지품  {held}', 17, (251, 222, 157))
     if not input_code_mode and not investigation.active:
         target = _nearest_interactable()
         if target is not None:
-            text(310, 82, _interaction_hint(target), 17, (255, 230, 160))
+            hint = _interaction_hint(target)
+            if len(_interaction_candidates()) > 1:
+                hint += '  [Tab] 대상 변경'
+            text(310, 82, hint, 17, (255, 230, 160))
     text(24, 53, message if msg_timer > 0 else '보석을 확보해 현관으로 돌아가세요.', 17)
     text(24, 22, f'이동 WASD / 방향키   E 조사   Q 내려놓기   H 현장 조사 ({investigation.charges})   N 수첩   M 음악 / - + 음량', 14, (205, 192, 180))
     if investigation.active:

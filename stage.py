@@ -22,6 +22,8 @@ class Stage:
     difficulty: str = 'normal'
     preparation_finished: bool = False
     service_discovered: bool = False
+    alarm_active: bool = False
+    safe_open_remaining: float = 0.0
 
     @property
     def can_prepare(self):
@@ -31,6 +33,10 @@ class Stage:
         self.preparation_finished = True
 
     def update(self, dt):
+        if self.robbery_triggered and self.safe_open_remaining > 0:
+            self.safe_open_remaining = max(0.0, self.safe_open_remaining - dt)
+            if self.safe_open_remaining == 0:
+                self.safe_open = True
         if self.photographer_remaining > 0:
             self.photographer_remaining = max(0.0, self.photographer_remaining - dt)
             if self.photographer_remaining == 0:
@@ -103,13 +109,18 @@ class Stage:
         return f'{npc.display_name}: 수상한 행동을 목격했습니다. (의심도 +{value})'
 
     def robbery_outcome(self):
-        # Independent event after the threat starts; no normal suspicion logic here.
+        """Missing preparation creates live obstacles, never an instant loss."""
+        if self.robbery_triggered:
+            return True, '주인은 금고를 열고 있습니다.'
         self.robbery_triggered = True
+        self.alarm_active = not self.security_disabled
+        self.safe_open_remaining = 6.0 if self.alarm_active and not self.safe_open else 0.0
+        self.safe_open = self.safe_open or not self.alarm_active
+        obstacles = []
         if not self.athlete_unavailable:
-            return False, '태권도 선수가 달려와 강도를 저지했습니다.'
-        if not self.security_disabled:
-            return False, '금고를 여는 도중 경보가 작동했습니다.'
+            obstacles.append('선수가 소리를 듣고 달려옵니다')
         if not self.photographer_busy:
-            return False, '사진작가의 촬영에 범행 장면이 남았습니다.'
-        self.safe_open = True
-        return True, '주인이 금고를 열었습니다. 보석을 가져가세요.'
+            obstacles.append('사진작가가 범행을 알아챘습니다')
+        if self.alarm_active:
+            obstacles.append('경보가 울립니다. 금고 개방까지 6초 동안 추적을 피하세요')
+        return True, (' / '.join(obstacles) if obstacles else '주인이 금고를 열었습니다. 보석을 가져가세요.')

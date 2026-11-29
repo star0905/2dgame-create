@@ -1,5 +1,8 @@
 """Collect case files, then inspect the aftermath of the current room."""
 from math import hypot
+from interaction import interaction_position
+from aftermath import TRACES, DEDUCTIONS, draw_trace
+from phase_feedback import alpha_blending
 
 from pico2d import draw_rectangle
 from rooms import ROOMS
@@ -88,11 +91,7 @@ class SceneRecord:
 
     def interaction_position(self, player_x, player_y):
         """A paper on a table can be read from any reachable table edge."""
-        if self.interaction_surface is None:
-            return self.x, self.y
-        left, bottom, right, top = self.interaction_surface
-        return (max(left, min(player_x, right)),
-                max(bottom, min(player_y, top)))
+        return interaction_position(self, player_x, player_y)
 
     def draw(self):
         x, y = int(self.display_x), int(self.display_y)
@@ -133,6 +132,10 @@ class Investigation:
         self.charges = 0
         self.unlocked = set()
         self.notes = {}
+        self.trace_notes = {}
+        self.selected_trace = {}
+        self.service_hint_found = False
+        self.last_inspected_kind = None
         self.active = False
         self.notebook = False
         self.note_page = 0
@@ -150,6 +153,11 @@ class Investigation:
                    for room, label, lines in self.records.values()]
         entries += [('현장 조사', room, label, lines)
                     for room, (label, lines) in self.notes.items()]
+        entries += [('이동 흔적', room, label, lines)
+                    for room, (label, lines) in self.trace_notes.items()]
+        for required, label, lines in DEDUCTIONS:
+            if required <= self.notes.keys():
+                entries.append(('재구성 추론', 'foyer', label, lines))
         return entries
 
     def open_scene(self, room_name, player):
@@ -170,16 +178,32 @@ class Investigation:
         player.keys.clear()
 
     def inspect(self, room_name):
-        label, point, lines = EVIDENCE[room_name]
-        x, y = ROOMS[room_name].point(*point)
-        if hypot(self.x - x, self.y - y) > 80:
+        evidence = EVIDENCE[room_name]
+        trace = TRACES[room_name]
+        choices = []
+        for kind, (label, point, lines) in (('evidence', evidence), ('trace', trace)):
+            x, y = ROOMS[room_name].point(*point)
+            choices.append((hypot(self.x - x, self.y - y), kind, label, lines))
+        distance, kind, label, lines = min(choices)
+        if distance > 80:
             return '흔적에 가까이 가서 [E]로 조사하세요.'
-        self.notes[room_name] = (label, lines)
+        self.last_inspected_kind = kind
+        if kind == 'evidence':
+            self.notes[room_name] = (label, lines)
+        else:
+            self.trace_notes[room_name] = (label, lines)
+            if room_name in ('kitchen', 'study'):
+                self.service_hint_found = True
+        self.selected_trace[room_name] = (label, lines)
         return '흔적을 수첩에 기록했습니다. [N]으로 다시 볼 수 있습니다.'
 
     def draw_scene(self, room_name):
         room = ROOMS[room_name]
+        # Keep the actual room/furniture visible so observations map back to play.
+        with alpha_blending():
+            draw_rectangle(20, 95, 940, 584, 51, 102, 143, 40, filled=True)
         draw_rectangle(20, 95, 940, 584, 92, 157, 186)
+        draw_trace(room_name, room_name in self.trace_notes)
         label, point, lines = EVIDENCE[room_name]
         x, y = room.point(*point)
         icon = image_for(ASSETS / 'items' / f'{EVIDENCE_ICONS[room_name]}.png')
@@ -188,7 +212,8 @@ class Investigation:
                        154, 222, 243)
         text(int(x - 65), int(y + 46), label, 16, (183, 236, 255))
         self.detective.draw(self.x, self.y, 52, 74)
-        if room_name in self.notes:
+        if room_name in self.selected_trace:
+            label, lines = self.selected_trace[room_name]
             draw_rectangle(45, 112, 915, 227, 20, 32, 41, filled=True)
             for i, line in enumerate(lines):
                 text(65, 200 - i * 35, line, 19, (223, 237, 245))
