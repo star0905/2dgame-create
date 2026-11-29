@@ -173,3 +173,14 @@ def draw_kitchen(room):
         x0, y0, x1, y1 = room.rect(area)
         image.clip_draw(sx, 426 - sy - sh, sw, sh, (x0 + x1) / 2, (y0 + y1) / 2,
                         x1 - x0, y1 - y0)
+
+
+def draw_banquet_prep(room):
+    """A dedicated serving cabinet keeps the route memo off the candle stand."""
+    image = image_for(ASSETS / 'rooms' / 'banquet.png')
+    for y in range(383, 467, 40):
+        for x in range(469, 564, 40):
+            w, h = min(40, 564 - x), min(40, 467 - y)
+            cx, cy = room.point(x + w / 2, y + h / 2)
+            image.clip_draw(31, 201, w, h, cx, cy, w * room.scale + .5, h * room.scale + .5)
+    furniture(room, 'console_desk', (470, 412, 560, 462), rise=15)

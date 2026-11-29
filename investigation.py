@@ -17,19 +17,19 @@ EVIDENCE = {
     )),
     'banquet': ('빈 커피 받침', (994, 270), (
         '음료대에 커피잔 하나가 빠지고 받침만 남아 있다.',
-        '요리사는 손님 한 명이 커피를 들고 연회장을 나갔다고 말했다.',
+        '잔받침에는 커피 자국이 남아 있고, 바깥쪽으로 작은 방울이 이어진다.',
     )),
     'kitchen': ('비어 있는 칼 자리', (1260, 372), (
-        '요리사는 조리대에 두었던 칼 한 자루가 없어졌다고 말했다.',
+        '조리대의 칼 자리 하나만 비어 있다.',
         '설거지할 식기 사이에도 없다. 누군가 밖으로 가져간 모양이다.',
     )),
     'study': ('뜯긴 약 포장지', (332, 786), (
         '책상 옆에 뜯긴 수면제 포장지가 남아 있다.',
         '약을 먹었다는 사람은 없다. 다른 용도로 사용된 것은 아닐까?',
     )),
-    'hall': ('선수 옆의 빈 커피잔', (750, 830), (
-        '선수는 커피를 마신 뒤 갑자기 졸렸다고 증언했다.',
-        '평소와 달리 깊이 잠들었다. 커피에 무언가 섞였을 가능성이 있다.',
+    'hall': ('복도에 남은 빈 커피잔', (750, 830), (
+        '빈 잔 옆에서는 달리던 발자국이 멈춰 있다.',
+        '잔을 내려놓은 사람이 오래 머물렀던 듯하다. 음료에 무엇이 있었을까?',
     )),
     'service': ('행사 기록의 흔적', (400, 245), (
         '남은 행사 기록들은 모두 같은 개관 행사를 가리킨다.',
@@ -60,7 +60,7 @@ EVIDENCE_ICONS = {
 # Ordinary records: readable with E, independently of consumable H investigations.
 # Shared event name/mark links the partial dates without exposing a full code.
 PUZZLE_RECORDS = {
-    'delivery_memo': ('kitchen', '배식 동선 메모', (
+    'delivery_memo': ('banquet', '배식 동선 메모', (
         '서재로 보낼 차는 손님들이 모인 연회장을 지나지 않도록 한다.',
         '주방 위쪽 작업문으로 들어가 복도를 오른쪽으로 따라가면 서재 보조문이 나온다.',
     )),
@@ -125,8 +125,8 @@ class Investigation:
         self.documents = [
             SceneRecord('event_month', (240, 185), (285, 185)),
             SceneRecord('entry_day', (245, 195), (245, 130)),
-            SceneRecord('delivery_memo', (1340, 380), (1290, 296),
-                        interaction_surface=(1221, 308, 1320, 356)),
+            SceneRecord('delivery_memo', (580, 437), (520, 419),
+                        interaction_surface=(470, 412, 560, 462)),
         ]
         self.records = {}
         self.charges = 0

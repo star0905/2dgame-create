@@ -1,5 +1,5 @@
 """Room/background + small amount of stage geometry and game flags."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from rooms import ROOMS
 
 
@@ -24,6 +24,14 @@ class Stage:
     service_discovered: bool = False
     alarm_active: bool = False
     safe_open_remaining: float = 0.0
+    observed_npcs: set = field(default_factory=set)
+    observed_devices: set = field(default_factory=set)
+
+    def observe_npc(self, character):
+        self.observed_npcs.add(character)
+
+    def observe_device(self, device):
+        self.observed_devices.add(device)
 
     @property
     def can_prepare(self):
@@ -118,9 +126,9 @@ class Stage:
         self.safe_open = self.safe_open or not self.alarm_active
         obstacles = []
         if not self.athlete_unavailable:
-            obstacles.append('선수가 소리를 듣고 달려옵니다')
+            obstacles.append('선수가 소리를 듣고 달려옵니다' if 'athlete' in self.observed_npcs else '다급한 발소리가 가까워집니다')
         if not self.photographer_busy:
-            obstacles.append('사진작가가 범행을 알아챘습니다')
+            obstacles.append('사진작가가 범행을 알아챘습니다' if 'photographer' in self.observed_npcs else '누군가 소란을 알아챘습니다')
         if self.alarm_active:
             obstacles.append('경보가 울립니다. 금고 개방까지 6초 동안 추적을 피하세요')
         return True, (' / '.join(obstacles) if obstacles else '주인이 금고를 열었습니다. 보석을 가져가세요.')

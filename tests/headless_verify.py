@@ -1111,7 +1111,7 @@ game_framework.change_mode(play_mode)
 play_mode.dialogue.pages = []
 case = play_mode.investigation
 memo = next(d for d in case.documents if d.record_id == 'delivery_memo')
-assert memo.room == 'kitchen'
+assert memo.room == 'banquet'
 play_mode.stage.current_room = memo.room
 play_mode.player.x, play_mode.player.y = memo.x, memo.y
 assert play_mode._nearest_interactable() is memo
@@ -1120,6 +1120,7 @@ assert play_mode.stage.service_discovered and 'delivery_memo' in case.records
 assert case.charges == 0
 while play_mode.dialogue.active:
     play_mode.dialogue.advance()
+play_mode.stage.current_room = 'kitchen'
 captions = []
 play_mode.text = lambda x, y, value, *args: captions.append(value)
 play_mode.draw()
@@ -1371,16 +1372,15 @@ lib.load_music = TestMusic
 print('PASS: calm/urgent fade, single expiry transition, early finish, mute/volume, pause, ending/retry and no-device fallback')
 
 # A table-top memo must be readable from each actual walkable approach.
-for facing, point in (('down', (1290, 270)), ('up', (1290, 376)),
-                      ('right', (1208, 332)), ('left', (1340, 332))):
+for facing, point in (('down', (520, 390)), ('left', (580, 437))):
     for preparing in (True, False):
         game_framework.change_mode(play_mode)
         play_mode.dialogue.pages = []
-        play_mode.stage.current_room = 'kitchen'
+        play_mode.stage.current_room = 'banquet'
         if not preparing:
             play_mode.stage.finish_preparation()
         actor = play_mode.player
-        actor.x, actor.y = ROOMS['kitchen'].point(*point)
+        actor.x, actor.y = ROOMS['banquet'].point(*point)
         actor.sprite.set_facing(facing)
         actor.held_item = 'knife'
         next(i for i in play_mode.items if i.item_name == 'knife').visible = False
@@ -1394,13 +1394,13 @@ for facing, point in (('down', (1290, 270)), ('up', (1290, 376)),
         assert 'delivery_memo' in play_mode.investigation.records
         assert actor.held_item == 'knife' and play_mode.investigation.charges == charges
 # Reading cannot extend arbitrarily across the room.
-actor.x, actor.y = ROOMS['kitchen'].point(1450, 180)
+actor.x, actor.y = ROOMS['banquet'].point(1000, 180)
 assert play_mode._nearest_interactable() is not memo
 # Other record types retain their original point-based interaction positions.
 for doc in play_mode.investigation.documents:
     if doc.record_id != 'delivery_memo':
         assert doc.interaction_position(actor.x, actor.y) == (doc.x, doc.y)
-print('PASS: delivery memo E access above/below/left/right before/after preparation, hint/route discovery, no consumption and range limit')
+print('PASS: delivery memo E access at the banquet sideboard before/after preparation, hint/route discovery, no consumption and range limit')
 
 # Every preparation combination must start a playable robbery, with real obstacles.
 from itertools import product
@@ -1532,3 +1532,92 @@ for room_name, (_, point, _) in EVIDENCE.items():
 assert sum(entry[0] == '재구성 추론' for entry in case.notebook_entries()) == 2
 assert case.charges == 0
 print('PASS: walkable aftermath traces/footprints, H-based staff-route discovery, separate notes and cross-room deductions')
+
+# Do not introduce people/devices through global status flags before observation.
+def status_text():
+    captured = []
+    original = play_mode.text
+    play_mode.text = lambda x, y, value, *args: captured.append(value)
+    try:
+        play_mode.draw()
+    finally:
+        play_mode.text = original
+    return '\n'.join(captured)
+
+game_framework.change_mode(play_mode)
+play_mode.dialogue.pages = []
+st = play_mode.stage
+assert not st.observed_npcs and not st.observed_devices
+first = status_text()
+assert '선수:' not in first and '사진작가:' not in first and '금고 경보:' not in first
+assert not play_mode._known_status_entries()
+# Flags alone do not reveal entities that have never appeared.
+st.athlete_unavailable = st.security_disabled = st.photographer_busy = True
+st.photographer_remaining = 25
+assert not play_mode._known_status_entries()
+# H snapshots do not count as meeting the real NPCs in that room.
+st.current_room = 'hall'
+play_mode.investigation.active = True
+status_text()
+assert 'athlete' not in st.observed_npcs
+play_mode.investigation.active = False
+# A hidden NPC does not count as observed either.
+athlete = play_mode.npcs[1]
+athlete.visible = False
+status_text()
+assert 'athlete' not in st.observed_npcs
+athlete.visible = True
+hall_text = status_text()
+assert 'athlete' in st.observed_npcs and '선수: 수면 중' in hall_text
+assert '사진작가:' not in hall_text and '금고 경보:' not in hall_text
+assert 'camera' in st.observed_devices
+st.current_room = 'foyer'
+assert '선수: 수면 중' in status_text()  # Learned existence persists across rooms.
+st.current_room = 'banquet'
+banquet_text = status_text()
+assert 'photographer' in st.observed_npcs and '장비 점검 25초' in banquet_text
+assert '금고 경보:' not in banquet_text
+st.current_room = 'vault'
+vault_text = status_text()
+assert 'alarm' in st.observed_devices and '금고 경보: 점검 중' in vault_text
+# A new run clears all observation; each Stage owns independent sets.
+game_framework.change_mode(play_mode)
+play_mode.dialogue.pages = []
+assert not play_mode.stage.observed_npcs and not play_mode.stage.observed_devices
+one, two = Stage(), Stage()
+one.observe_npc('athlete')
+assert not two.observed_npcs
+# Unknown pursuers do not leak their names or total count.
+_, response = two.robbery_outcome()
+assert '선수' not in response and '사진작가' not in response
+# The memo is separated from the kitchen entrance and is readable at its new table.
+memo = next(d for d in play_mode.investigation.documents if d.record_id == 'delivery_memo')
+assert memo.room == 'banquet'
+assert all(d.room != 'kitchen' or d.record_id != 'delivery_memo' for d in play_mode.investigation.documents)
+play_mode.stage.current_room = 'banquet'
+play_mode.player.x, play_mode.player.y = ROOMS['banquet'].point(580,437)
+assert play_mode.stage.can_move(play_mode.player.x,play_mode.player.y)
+assert play_mode._nearest_interactable() is memo
+press(sdl.SDLK_e)
+assert play_mode.stage.service_discovered and 'delivery_memo' in play_mode.investigation.records
+print('PASS: banquet memo, per-entity discovery, no initial/unseen/aftermath status leaks, persistence/reset and unnamed unseen pursuers')
+
+# Evidence does not invent an interview with an NPC the player has never seen.
+game_framework.change_mode(play_mode)
+play_mode.dialogue.pages = []
+play_mode.stage.current_room = 'hall'
+case = play_mode.investigation
+case.active = True
+case.x, case.y = ROOMS['hall'].point(*EVIDENCE['hall'][1])
+press(sdl.SDLK_e)
+assert not play_mode.dialogue.active
+assert 'athlete' not in play_mode.stage.observed_npcs
+assert '선수' not in ' '.join(case.notes['hall'][1])
+case.active = False
+play_mode._observe_current_room()
+assert 'athlete' in play_mode.stage.observed_npcs
+case.active = True
+press(sdl.SDLK_e)
+assert play_mode.dialogue.active
+assert any('박준혁' in speaker for speaker, _ in play_mode.dialogue.pages)
+print('PASS: unseen athlete has observation-only evidence; testimony unlocks after a real encounter')
