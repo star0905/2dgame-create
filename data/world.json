@@ -1,0 +1,128 @@
+{
+  "npcs": [
+    {
+      "character": "owner",
+      "display_name": "김재현 (부자)",
+      "room": "vault",
+      "path": [[1330, 805], [1350, 805]],
+      "speed": 24
+    },
+    {
+      "character": "athlete",
+      "display_name": "박준혁 (태권도 선수)",
+      "room": "hall",
+      "path": [[752, 870]],
+      "speed": 82,
+      "patrol": [
+        ["hall", [750, 870], 3],
+        ["foyer", [233, 330], 4]
+      ]
+    },
+    {
+      "character": "it_expert",
+      "display_name": "이도현 (보안 전문가)",
+      "room": "security_room",
+      "path": [[720, 220]],
+      "speed": 68,
+      "patrol": [
+        ["security_room", [720, 220], 4],
+        ["security_lobby", [620, 340], 4]
+      ]
+    },
+    {
+      "character": "chef",
+      "display_name": "서유진 (요리사)",
+      "room": "kitchen",
+      "path": [[1360, 244]],
+      "speed": 66,
+      "patrol": [
+        ["kitchen", [1360, 250], 4],
+        ["banquet", [994, 270], 3]
+      ]
+    },
+    {
+      "character": "photographer",
+      "display_name": "정수빈 (사진작가)",
+      "room": "banquet",
+      "path": [[907, 210]],
+      "speed": 63,
+      "patrol": [
+        ["banquet", [910, 215], 4],
+        ["banquet", [600, 400], 3],
+        ["banquet", [910, 400], 4]
+      ]
+    },
+    {
+      "character": "planner",
+      "display_name": "한지우 (파티 총무)",
+      "room": "banquet",
+      "path": [[585, 220]],
+      "speed": 72,
+      "patrol": [
+        ["banquet", [585, 220], 4],
+        ["study", [350, 820], 5]
+      ]
+    }
+  ],
+  "items": [
+    {
+      "item_name": "knife",
+      "room": "kitchen",
+      "point": [1260, 372],
+      "display_position": [1260, 296],
+      "interaction_surface": [1221, 308, 1320, 356]
+    },
+    {
+      "item_name": "sleeping_pills",
+      "room": "study",
+      "point": [332, 786],
+      "display_position": [285, 782],
+      "interaction_surface": [193, 751, 311, 824]
+    },
+    {
+      "item_name": "coffee",
+      "room": "banquet",
+      "point": [994, 270],
+      "display_position": [993, 217],
+      "interaction_surface": [965, 220, 1021, 254]
+    }
+  ],
+  "props": [
+    {
+      "name": "safe",
+      "room": "vault",
+      "point": [1231, 734],
+      "label": "금고"
+    },
+    {
+      "name": "alarm",
+      "room": "vault",
+      "point": [1419, 764],
+      "label": "경보 장치"
+    },
+    {
+      "name": "cake",
+      "room": "banquet",
+      "point": [910, 300],
+      "label": "케이크"
+    },
+    {
+      "name": "work_door_kitchen",
+      "room": "kitchen",
+      "point": [1300, 179],
+      "label": "작업용 문"
+    },
+    {
+      "name": "work_door_study",
+      "room": "study",
+      "point": [65, 840],
+      "label": "보조문"
+    },
+    {
+      "name": "camera_console",
+      "room": "security_room",
+      "point": [575, 190],
+      "label": "카메라 점검 단말"
+    }
+  ]
+}

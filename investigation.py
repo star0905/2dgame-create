@@ -3,80 +3,27 @@ from math import hypot
 from interaction import interaction_position
 from aftermath import TRACES, DEDUCTIONS, draw_trace
 from phase_feedback import alpha_blending
+from game_data import load_json
 
 from pico2d import draw_rectangle
 from rooms import ROOMS
 from sprite import ASSETS, SpriteAnimator, image_for
 from ui import text
 
-# Coordinates are in the original mansion sheet, like rooms.py.
+_CASE_DATA = load_json('case_content.json')
+CASE_FILES = _CASE_DATA['case_files']
 EVIDENCE = {
-    'foyer': ('출입문 앞의 구두 자국', (233, 410), (
-        '출입문 앞에 바깥쪽으로 이어지는 구두 자국이 남아 있다.',
-        '침입 흔적은 없다. 범인은 손님처럼 들어와 현관으로 나간 듯하다.',
-    )),
-    'banquet': ('빈 커피 받침', (994, 270), (
-        '음료대에 커피잔 하나가 빠지고 받침만 남아 있다.',
-        '잔받침에는 커피 자국이 남아 있고, 바깥쪽으로 작은 방울이 이어진다.',
-    )),
-    'kitchen': ('비어 있는 칼 자리', (1260, 372), (
-        '조리대의 칼 자리 하나만 비어 있다.',
-        '설거지할 식기 사이에도 없다. 누군가 밖으로 가져간 모양이다.',
-    )),
-    'study': ('뜯긴 약 포장지', (332, 786), (
-        '책상 옆에 뜯긴 수면제 포장지가 남아 있다.',
-        '약을 먹었다는 사람은 없다. 다른 용도로 사용된 것은 아닐까?',
-    )),
-    'hall': ('복도에 남은 빈 커피잔', (750, 830), (
-        '빈 잔 옆에서는 달리던 발자국이 멈춰 있다.',
-        '잔을 내려놓은 사람이 오래 머물렀던 듯하다. 음료에 무엇이 있었을까?',
-    )),
-    'service': ('행사 기록의 흔적', (400, 245), (
-        '남은 행사 기록들은 모두 같은 개관 행사를 가리킨다.',
-        '한 장에서 빠진 날짜 부분을 다른 기록으로 채울 수 있을 것이다.',
-    )),
-    'security_lobby': ('기둥 뒤의 신발 자국', (400, 340), (
-        '기둥 뒤 바닥에 누군가 멈춰 섰던 신발 자국이 남아 있다.',
-        '카메라가 돌아가는 동안 이곳에서 기다렸을 가능성이 있다.',
-    )),
-    'security_room': ('출입 기록의 여백', (575, 190), (
-        '행사 출입 기록에는 날짜 중 일에 해당하는 부분이 남아 있다.',
-        '행사명과 표식이 같은 문서들을 대조해 봐야겠다.',
-    )),
-    'vault': ('금고 명판의 흔적', (1325, 785), (
-        '명판의 첫 손님은 저택의 개관 행사를 뜻하는 듯하다.',
-        '개관한 월 두 자리와 일 두 자리를 차례로 연결해 보자.',
-    )),
+    room: (entry['label'], tuple(entry['point']), tuple(entry['lines']))
+    for room, entry in _CASE_DATA['evidence'].items()
 }
-
-
 EVIDENCE_ICONS = {
-    'foyer': 'magnifier', 'banquet': 'coffee', 'kitchen': 'magnifier',
-    'study': 'sleeping_pills', 'hall': 'coffee', 'vault': 'alarm',
-    'service': 'magnifier', 'security_lobby': 'magnifier', 'security_room': 'camera',
+    room: entry['icon'] for room, entry in _CASE_DATA['evidence'].items()
 }
-
-
-# Ordinary records: readable with E, independently of consumable H investigations.
-# Shared event name/mark links the partial dates without exposing a full code.
 PUZZLE_RECORDS = {
-    'delivery_memo': ('banquet', '배식 동선 메모', (
-        '서재로 보낼 차는 손님들이 모인 연회장을 지나지 않도록 한다.',
-        '주방 위쪽 작업문으로 들어가 복도를 오른쪽으로 따라가면 서재 보조문이 나온다.',
-    )),
-    'opening_plaque': ('vault', '금고 명판', (
-        '이 집이 처음 손님을 맞은 날을 기억하며.',
-        '명판 아래에는 월 / 일 표시가 새겨져 있다.',
-    )),
-    'event_month': ('service', '개관 행사 준비표', (
-        '저택 개관 행사 · 표식: 월계수',
-        '행사 개최 월: 11월. 일자 항목은 찢겨 나갔다.',
-    )),
-    'entry_day': ('security_room', '최초 행사 출입 기록', (
-        '저택 개관 행사 · 표식: 월계수',
-        '25일, 방문객 출입 개시. 월 항목은 지워져 있다.',
-    )),
+    record_id: (entry['room'], entry['label'], tuple(entry['lines']))
+    for record_id, entry in _CASE_DATA['puzzle_records'].items()
 }
+RECORD_PLACEMENTS = _CASE_DATA['record_placements']
 
 
 class SceneRecord:
@@ -118,15 +65,13 @@ class CaseFile:
 class Investigation:
     def __init__(self):
         self.files = [
-            CaseFile('foyer', (233, 410)),
-            CaseFile('kitchen', (1396, 373)),
-            CaseFile('study', (152, 831)),
+            CaseFile(entry['room'], entry['point'])
+            for entry in CASE_FILES
         ]
         self.documents = [
-            SceneRecord('event_month', (240, 185), (285, 185)),
-            SceneRecord('entry_day', (245, 195), (245, 130)),
-            SceneRecord('delivery_memo', (580, 437), (520, 419),
-                        interaction_surface=(470, 412, 560, 462)),
+            SceneRecord(entry['record_id'], entry['point'], entry['display_point'],
+                        interaction_surface=entry.get('interaction_surface'))
+            for entry in RECORD_PLACEMENTS
         ]
         self.records = {}
         self.charges = 0

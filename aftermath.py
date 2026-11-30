@@ -5,33 +5,20 @@ from rooms import ROOMS
 from pursuit import path_to
 from pico2d import draw_rectangle
 from ui import text
+from game_data import load_json
 
-# Each clue has a walkable observation point and a physical route it helps explain.
+_CASE_DATA = load_json('case_content.json')
 TRACES = {
-    'foyer': ('문턱의 겹친 발자국', (233, 210), ('안쪽에서 온 발자국이 현관 문턱을 향한다.', '들어올 때보다 발걸음 간격이 넓다. 돌아갈 길을 남겨 두었을 것이다.')),
-    'banquet': ('의자 바깥의 커피 방울', (600, 430), ('커피 방울은 식탁 사이가 아니라 의자 바깥쪽으로 이어진다.', '잔을 든 사람은 식사 중인 손님들을 피해 움직인 듯하다.')),
-    'kitchen': ('작업문 아래 수레 자국', (1300, 185), ('조리대 옆 바퀴 자국이 위쪽 작업문 아래까지 이어진다.', '문 너머에서 자국이 오른쪽으로 꺾인다. 손님용 동선은 아닌 듯하다.')),
-    'study': ('보조문 쪽의 운반 흔적', (73, 840), ('잔받침과 같은 크기의 둥근 자국이 보조문 쪽 선반에 남아 있다.', '약 포장지가 있는 책상과 손님들이 있는 방 사이에 다른 운반 동선이 있다.')),
-    'hall': ('끊긴 달리기 자국', (950, 850), ('빠른 발자국은 빈 잔이 놓인 자리 근처에서 멈춘다.', '누군가 이곳에서 멈춰 있던 동안이라면 옆을 지나갈 틈이 생겼을 것이다.')),
-    'service': ('책장 사이 바닥의 마모', (425, 310), ('마모된 바닥은 두 책장의 서로 반대쪽을 돌아 이어진다.', '책장 뒤쪽에는 벽의 카메라가 바로 비추지 못하는 바닥이 있다.')),
-    'security_lobby': ('가림막 옆 발끝 자국', (460, 320), ('발끝 자국이 가림막 가장자리에서 방향을 바꾼다.', '감시 범위 안으로 곧장 들어가기보다 잠시 몸을 숨겼던 듯하다.')),
-    'security_room': ('단말 앞에 멈춘 자국', (710, 320), ('바닥 자국이 단말 앞에서 멈췄다가 돌아 나간다.', '단말의 카메라 점검과 금고 경보 점검은 서로 다른 기록에 남아 있다.')),
-    'vault': ('금고에서 문으로 난 자국', (1340, 820), ('금고 앞의 발자국은 방문 쪽으로 길게 이어진다.', '보석을 손에 넣은 뒤에는 조사보다 탈출이 급했을 것이다.')),
+    room: (entry['label'], tuple(entry['point']), tuple(entry['lines']))
+    for room, entry in _CASE_DATA['traces'].items()
 }
 ROUTES = {
-    'foyer': ((233, 210), (233, 430)),
-    'banquet': ((994, 270), (600, 430)),
-    'kitchen': ((1340, 380), (1300, 185)),
-    'study': ((350, 840), (73, 840)),
-    'hall': ((950, 850), (750, 830)),
-    'service': ((50, 245), (750, 245)),
-    'security_lobby': ((50, 245), (750, 245)),
-    'security_room': ((400, 370), (575, 190)),
-    'vault': ((1325, 785), (1108, 779)),
+    room: tuple(tuple(point) for point in route)
+    for room, route in _CASE_DATA['routes'].items()
 }
-DEDUCTIONS = (
-    (frozenset(('banquet', 'study', 'hall')), '음료의 이동', ('잔이 빠진 자리, 약 포장지, 복도에 남은 빈 잔이 연결된다.', '음료 확보 뒤 약을 섞어 전달하는 순서였을 가능성이 있다.')),
-    (frozenset(('kitchen', 'service', 'study')), '손님 동선 밖의 이동', ('작업문과 보조문 사이의 흔적이 연결된다.', '주방에서 위쪽으로 빠져 복도를 오른쪽으로 건넌 동선이 가능하다.')),
+DEDUCTIONS = tuple(
+    (frozenset(entry['required_rooms']), entry['label'], tuple(entry['lines']))
+    for entry in _CASE_DATA['deductions']
 )
 
 

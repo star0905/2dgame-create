@@ -1,9 +1,13 @@
 """Session settings selected before the detective briefing."""
-PRESETS = {'normal': 180, 'hard': 60}
-LABELS = {'normal': '노멀', 'hard': '하드'}
-MIN_PREPARATION = 30
-MAX_PREPARATION = 300
-TIME_STEP = 15
+from game_data import load_json
+
+
+_SETTINGS = load_json('game_settings.json')
+PRESETS = _SETTINGS['presets']
+LABELS = _SETTINGS['labels']
+MIN_PREPARATION = _SETTINGS['min_preparation']
+MAX_PREPARATION = _SETTINGS['max_preparation']
+TIME_STEP = _SETTINGS['time_step']
 
 difficulty = 'normal'
 preparation_seconds = PRESETS[difficulty]
