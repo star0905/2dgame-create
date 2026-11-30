@@ -22,6 +22,8 @@ def quit_game():
 
 def run(start_mode):
     global running, current_mode, frame_time
+    from run_history import history
+    history.reset()
     open_canvas(960, 640)
     running = True
     change_mode(start_mode)

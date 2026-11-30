@@ -1,10 +1,5 @@
 """No external window or pico2d needed. Run from project root."""
 from pathlib import Path
-from tempfile import TemporaryDirectory
-import os
-
-_history_storage = TemporaryDirectory(prefix='crimegame-test-history-')
-os.environ['CRIMEGAME_HISTORY_PATH'] = str(Path(_history_storage.name) / 'history.json')
 import sys
 import types
 from PIL import Image
@@ -1648,7 +1643,7 @@ assert athlete not in play_mode.pursuit.pursuers
 
 # Real end/retry integration: two failures then success, without double counting.
 from run_history import RunHistory, duration_text
-tracked = RunHistory(Path(_history_storage.name) / 'sequence.json')
+tracked = RunHistory()
 play_mode.history = tracked
 game_framework.change_mode(play_mode)
 tracked.update(12)
@@ -1659,8 +1654,8 @@ result_mode.handle_events()
 assert tracked.failures == 1 and tracked.active and play_mode.npcs[1].visible
 tracked.update(8)
 play_mode._end(False, '두 번째 실패')
-reloaded = RunHistory(tracked.path)
-assert reloaded.failures == 2 and reloaded.total_seconds == 20
+reloaded = RunHistory()
+assert reloaded.failures == 0 and reloaded.total_seconds == 0
 result_mode.handle_events()
 tracked.update(30)
 play_mode._end(True, '범인은 보석을 챙겨 현관으로 빠져나갔을 겁니다.')
@@ -1675,20 +1670,26 @@ result_mode.text = original_result_text
 assert any('3번의 시도 끝에 진실을 밝혔습니다.' in line for line in lines)
 assert any('00:30' in line and '00:50' in line for line in lines)
 play_mode._end(False, '중복 종료')
-assert tracked.failures == 2 and result_mode.run_summary is summary
+assert tracked.failures == 0 and result_mode.run_summary is summary
 # Starting after a successful ending begins a fresh series.
 result_mode.handle_events()
 assert tracked.failures == 0 and tracked.total_seconds == 0
 tracked.update(2)
 play_mode._end(True, '첫 시도 성공')
 assert result_mode.run_summary.attempt == 1 and result_mode.run_summary.failures == 0
-# Abandonment is one failed attempt; quitting a mode alone is not a game over.
+# Withdrawal is an ending: reset the series and show no statistics.
 result_mode.handle_events()
 play_mode.finish()
 assert tracked.failures == 0
 play_mode.init()
 play_mode._end(False, '포기', abandoned=True)
-assert tracked.failures == 1
+assert tracked.failures == 0 and tracked.total_seconds == 0
+assert result_mode.run_summary is None
+lines = []
+result_mode.text = lambda x, y, value, *args: lines.append(value)
+result_mode.draw()
+result_mode.text = original_result_text
+assert not any('시도 끝에' in line or '누적' in line or '이번 도전' in line for line in lines)
 # The gameplay timer excludes dialogue, notebooks, keypad and aftermath.
 result_mode.handle_events()
 play_mode.dialogue.pages = []
@@ -1710,15 +1711,26 @@ play_mode.investigation.active = False
 play_mode._speak((('상황', '일시 정지'),))
 play_mode.update()
 assert tracked.seconds == elapsed
-# Invalid or unwritable saves never prevent another attempt.
-bad = Path(_history_storage.name) / 'bad.json'
-bad.write_text('not json', encoding='utf-8')
-assert RunHistory(bad).failures == 0
-blocker = Path(_history_storage.name) / 'not_a_directory'
-blocker.write_text('x')
-memory = RunHistory(blocker / 'history.json')
-memory.start_attempt()
-assert memory.finish_attempt(False).saved is False and memory.failures == 1
-assert memory.finish_attempt(False) is None
+# Ending a failed series by withdrawal must not carry old failures into a new run.
+play_mode.dialogue.pages = []
+play_mode._end(False, '검사용 실패')
+assert tracked.failures == 1
+result_mode.handle_events()
+play_mode._end(False, '포기', abandoned=True)
+assert tracked.failures == 0 and result_mode.withdrawal_ending
+result_mode.handle_events()
+play_mode._end(True, '포기 후 첫 시도 성공')
+assert result_mode.run_summary.attempt == 1
+# A new process ignores any legacy persistent-save file.
+from tempfile import TemporaryDirectory
+import subprocess
+import os
+with TemporaryDirectory() as temp:
+    legacy = Path(temp) / 'old-history.json'
+    legacy.write_text('{"failures":99,"total_seconds":999,"series_complete":false}')
+    environment = dict(os.environ, CRIMEGAME_HISTORY_PATH=str(legacy))
+    script = "from run_history import history; assert history.failures == 0; assert history.total_seconds == 0"
+    subprocess.run([sys.executable, '-c', script], cwd=BASE, env=environment, check=True)
+    assert '99' in legacy.read_text()  # It is neither loaded nor modified.
 assert duration_text(125.9) == '02:05'
-print('PASS: sleeping athlete disappears; persistent failure count, retry/success series, duplicate guard, result stats, paused time and save fallback')
+print('PASS: sleeping athlete disappears; in-session retry count, success/withdrawal reset, no withdrawal stats, fresh-process reset and paused time')
