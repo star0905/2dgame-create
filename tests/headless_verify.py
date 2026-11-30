@@ -739,14 +739,25 @@ assert camera.exposure == 0 and s.suspicion == 2
 room = ROOMS['security_lobby']
 assert not sight_clear('security_lobby', room.point(735, 245), room.point(220, 245))
 assert sight_clear('security_lobby', room.point(735, 340), room.point(220, 340))
-# Restricted-area detection does not depend on knife/jewel or alarm bypass.
+# The lobby has no camera, even while carrying a knife through the former view.
+assert {c.room for c in monitor.cameras} == {'hall', 'service'}
 s.current_room = 'security_lobby'
+s.invulnerability_timer = 0
+actor.held_item = 'knife'
+actor.x, actor.y = room.point(620, 160)
+for _ in range(60):
+    s.update(.1)
+    monitor.update(.1, s, actor)
+assert s.suspicion == 2
+# The staff-only corridor retains restricted-area detection for empty hands.
+s.current_room = 'service'
 s.security_disabled = True
 actor.held_item = None
-actor.x, actor.y = room.point(620, 160)
-camera = monitor.cameras[1]
+actor.x, actor.y = ROOMS['service'].point(700, 220)
+camera = next(c for c in monitor.cameras if c.room == 'service')
 camera.sweep = 0
 camera.base_angle = atan2(actor.y - camera.y, actor.x - camera.x)
+assert camera.sees(actor)
 s.invulnerability_timer = 0
 monitor.update(1, s, actor)
 assert s.suspicion == 3
@@ -755,6 +766,16 @@ remaining = monitor.disabled_remaining
 monitor.update(2, s, actor)
 assert s.suspicion == 3 and monitor.disabled_remaining == remaining - 2
 assert all(c.exposure == 0 for c in monitor.cameras)
+# An already exposed camera stops recording as soon as the robbery starts.
+monitor.disabled_remaining = 0
+camera.exposure = WARNING_SECONDS - .1
+s.robbery_triggered = True
+actor.held_item = 'jewel'
+for _ in range(60):
+    s.update(.1)
+    monitor.update(.1, s, actor)
+assert s.suspicion == 3 and camera.exposure == 0
+assert s.hazard_of(actor) is None
 
 # Expert only bypasses the alarm; the separate console stops cameras temporarily.
 game_framework.change_mode(play_mode)
@@ -1418,6 +1439,40 @@ for doc in play_mode.investigation.documents:
     if doc.record_id != 'delivery_memo':
         assert doc.interaction_position(actor.x, actor.y) == (doc.x, doc.y)
 print('PASS: delivery memo E access at the banquet sideboard before/after preparation, hint/route discovery, no consumption and range limit')
+
+# The owner cannot max out suspicion while the player approaches to press E.
+game_framework.change_mode(play_mode)
+play_mode.dialogue.pages = []
+st, actor = play_mode.stage, play_mode.player
+st.current_room = 'vault'
+st.suspicion = 3
+st.athlete_unavailable = True
+st.security_disabled = True
+st.photographer_busy = True
+st.photographer_remaining = 45
+owner = play_mode.npcs[0]
+owner.set_patrol([])
+owner.working = False  # Keep this controlled sight line stationary.
+owner.can_see = lambda player: True
+actor.x, actor.y = ROOMS['vault'].point(1330, 845)
+actor.held_item = 'knife'
+assert st.can_move(actor.x, actor.y)
+# Other observers retain the usual knife penalty before the threat.
+assert st.hazard_of(actor) == ('knife_outside_kitchen', 2)
+assert st.notice(play_mode.npcs[2], actor) is None  # different room
+for _ in range(60):
+    game_framework.frame_time = .1
+    play_mode.update()
+    assert game_framework.current_mode is play_mode and st.suspicion == 3
+assert play_mode._nearest_interactable() is owner
+press(sdl.SDLK_e)
+assert st.robbery_triggered and st.safe_open and actor.held_item is None
+assert st.suspicion == 3
+# Direct NPC detection is also suppressed during the escape phase.
+owner.can_see = lambda player: True
+actor.held_item = 'jewel'
+assert st.notice(owner, actor) is None and st.suspicion == 3
+print('PASS: owner knife approach/threat without suspicion, removed lobby camera, robbery camera immunity and retained staff camera')
 
 # Every preparation combination must start a playable robbery, with real obstacles.
 from itertools import product
