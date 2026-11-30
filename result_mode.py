@@ -42,7 +42,7 @@ def draw_attempt_summary(framed=True):
     if framed:
         draw_rectangle(90, 145, 870, 230, 29, 27, 27, filled=True)
     if run_summary.won:
-        label = f'게임오버 {run_summary.failures}회 후, {run_summary.attempt}번째 도전에서 성공'
+        label = f'{run_summary.attempt}번의 시도 끝에 진실을 밝혔습니다.'
     else:
         label = f'누적 게임오버 {run_summary.failures}회 · 다음은 {run_summary.failures + 1}번째 도전'
     text(110, 205, label, 20, (255, 224, 171))
