@@ -1940,3 +1940,88 @@ with TemporaryDirectory() as temp:
     assert '99' in legacy.read_text()  # It is neither loaded nor modified.
 assert duration_text(125.9) == '02:05'
 print('PASS: sleeping athlete disappears; in-session retry count, success/withdrawal reset, no withdrawal stats, fresh-process reset and paused time')
+
+# Reproduce the reported vault exit: an opposing NPC is already at the doorway.
+def door_escape_setup(dt):
+    game_framework.change_mode(play_mode)
+    play_mode.dialogue.pages = []
+    st, actor = play_mode.stage, play_mode.player
+    st.current_room = 'vault'
+    st.robbery_triggered = st.safe_open = st.jewel_taken = True
+    st.security_disabled = True
+    actor.held_item = 'jewel'
+    door = st.room.doors[0]
+    x, y = st.room.point(*door.point)
+    actor.x, actor.y = x + 24, y
+    expert = next(n for n in play_mode.npcs if n.character == 'it_expert')
+    expert.move_to_room(door.target, [door.arrival])
+    opposing = next(d for d in ROOMS[door.target].doors if d.target == 'vault')
+    x, y = ROOMS[door.target].point(*opposing.point)
+    expert.x, expert.y = x - opposing.direction[0] * 20, y - opposing.direction[1] * 20
+    for npc in play_mode.npcs:
+        npc.visible = npc is expert
+    play_mode.pursuit.start(st, play_mode.npcs)
+    play_mode.pursuit.delay = 0
+    actor.keys.add(sdl.SDLK_a)
+    game_framework.frame_time = dt
+    play_mode.update()
+    assert st.current_room == 'security_lobby' and st.capture_grace == 1.0
+    assert game_framework.current_mode is play_mode
+    assert hypot(actor.x - expert.x, actor.y - expert.y) < 22
+    return st, actor, expert
+
+for dt in (1 / 30, 1 / 60):
+    st, actor, expert = door_escape_setup(dt)
+    position = expert.x, expert.y
+    # A window is useful only if the NPC lets the player gain some distance.
+    for _ in range(int(.8 / dt)):
+        play_mode.update()
+        assert game_framework.current_mode is play_mode
+        assert (expert.x, expert.y) == position
+    assert hypot(actor.x - expert.x, actor.y - expert.y) > 100
+    # A paused notebook must not spend the escape window.
+    remaining = st.capture_grace
+    play_mode.investigation.notebook = True
+    play_mode.update()
+    assert st.capture_grace == remaining
+    play_mode.investigation.notebook = False
+
+    st, actor, expert = door_escape_setup(dt)
+    actor.keys.clear()
+    # Staying at the doorway is still dangerous once the short window expires.
+    for _ in range(int(1.2 / dt)):
+        play_mode.update()
+        if game_framework.current_mode is result_mode:
+            break
+    assert game_framework.current_mode is result_mode and not result_mode.victory
+
+# Picking up the actual jewel with E preserves a held escape direction.
+game_framework.change_mode(play_mode)
+play_mode.dialogue.pages = []
+st, actor = play_mode.stage, play_mode.player
+st.current_room = 'vault'
+st.robbery_triggered = st.safe_open = st.security_disabled = True
+safe = next(prop for prop in play_mode.props if prop.name == 'safe')
+actor.x, actor.y = safe.x, safe.y
+actor.keys.add(sdl.SDLK_a)
+play_mode._interact_prop(safe)
+assert actor.held_item == 'jewel' and sdl.SDLK_a in actor.keys
+assert play_mode.pursuit.active
+
+# A pursuer arriving at the same point waits during its own crossing grace.
+expert = next(n for n in play_mode.npcs if n.character == 'it_expert')
+opposing = next(d for d in ROOMS['security_lobby'].doors if d.target == 'vault')
+expert.move_to_room('security_lobby', [(750, 245)])
+x, y = ROOMS['security_lobby'].point(*opposing.point)
+expert.x, expert.y = x - 20, y
+actor.x, actor.y = ROOMS['vault'].point(*opposing.arrival)
+chase = play_mode.pursuit
+chase.pursuers = [expert]
+chase.delay = chase.crossing_grace[expert] = 0
+assert chase.update(1 / 60, st, actor) is None and expert.room == 'vault'
+position = expert.x, expert.y
+actor.x += 50
+assert chase.update(.1, st, actor) is None and (expert.x, expert.y) == position
+game_framework.change_mode(play_mode)
+assert play_mode.stage.capture_grace == 0
+print('PASS: doorway escape at 30/60 FPS, pause/expiry/reset, pursuer entry spacing time and held movement on jewel pickup')

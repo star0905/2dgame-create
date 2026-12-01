@@ -42,7 +42,8 @@ class CanChase(NPCNode):
 class CanCapture(NPCNode):
     def update(self):
         b, n = self.brain, self.npc
-        allowed = (n.room == b.stage.current_room and b.pursuit.crossing_grace[n] == 0
+        allowed = (n.room == b.stage.current_room and b.stage.capture_grace == 0
+                   and b.pursuit.crossing_grace[n] == 0
                    and hypot(n.x - b.player.x, n.y - b.player.y) < CATCH_DISTANCE
                    and clear_segment(n.room, (n.x, n.y), (b.player.x, b.player.y)))
         return Status.SUCCESS if allowed else Status.FAILURE
@@ -85,6 +86,12 @@ class MoveToChaseTarget(NPCNode):
 
     def update(self):
         b, n = self.brain, self.npc
+        # Give the player room to pass a doorway, rather than following at
+        # contact distance until capture protection expires.
+        if (b.pursuit.crossing_grace[n] > 0 or
+                (n.room == b.stage.current_room and b.stage.capture_grace > 0)):
+            n.sprite.update(b.dt, False)
+            return Status.RUNNING
         goal = self.blackboard.target
         b.pursuit.replan[n] -= b.dt
         if b.pursuit.replan[n] <= 0:

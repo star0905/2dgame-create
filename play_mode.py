@@ -374,7 +374,6 @@ def _resume_photographer():
 def _jewel_acquired():
     pursuit.start(stage, npcs)
     if pursuit.active:
-        player.keys.clear()
         _say('보석을 가져가자 저택 곳곳에서 다급한 발소리가 들립니다! 현관으로 탈출하세요.', 10)
     else:
         _say('보석 획득! 현관을 거쳐 저택 밖으로 나가세요.', 9)
