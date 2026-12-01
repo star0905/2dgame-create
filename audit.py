@@ -157,14 +157,44 @@ HTML = r'''<!doctype html>
 </main><script>const DATA=__DATA__;const $=s=>document.querySelector(s),fmt=s=>new Date(s+'T00:00:00').toLocaleDateString('ko-KR'),wd=s=>['일','월','화','수','목','금','토'][new Date(s+'T00:00:00').getDay()];
 $('#repoTitle').textContent=`${DATA.repository} · ${DATA.branch} 브랜치`;$('#first').textContent=fmt(DATA.first);$('#today').textContent=fmt(DATA.today);$('#period').textContent=DATA.period.toLocaleString();$('#total').textContent=DATA.total.toLocaleString();$('#headBadge').textContent='HEAD · '+DATA.head;
 $('#insights').innerHTML=`<div class="insight"><span class="label">가장 활발한 날</span><strong>${DATA.peak_date} · ${DATA.peak_count}회</strong></div><div class="insight"><span class="label">활동일</span><strong>${DATA.active_days}일 (${DATA.activity_rate}%)</strong><small>전체 관찰 기간 대비</small></div><div class="insight"><span class="label">하루 / 활동일 평균</span><strong>${DATA.daily_average} / ${DATA.active_average}회</strong></div><div class="insight"><span class="label">시각 이상 신호</span><strong class="${DATA.suspicious.length?'warn':'ok'}">${DATA.suspicious.length}건</strong><small>미래 작성 또는 작성·반영 시각 24시간 이상 차이. 이상 신호가 곧 조작을 의미하지는 않습니다.</small></div>`;
-$('#meta').innerHTML=`<b>로컬 경로</b><span>${esc(DATA.path)}</span><b>원격 저장소</b><span>${esc(DATA.remote)}</span><b>현재 브랜치</b><span>${esc(DATA.branch)}</span><b>마지막 커밋일</b><span>${DATA.last_commit}</span><b>작성자</b><span>${DATA.contributors.map(x=>esc(x.name)+' ('+x.count+'회)').join(', ')}</span><b>미커밋 변경</b><span class="${DATA.dirty_files?'warn':'ok'}">${DATA.dirty_files}개 항목</span><b>생성 시각</b><span>${new Date(DATA.generated).toLocaleString('ko-KR')}</span>`;
+$('#meta').innerHTML=`<b>집계 대상</b><span>${esc(DATA.path)}</span><b>원격 저장소</b><span>${esc(DATA.remote)}</span><b>현재 브랜치</b><span>${esc(DATA.branch)}</span><b>마지막 커밋일</b><span>${DATA.last_commit}</span><b>작성자</b><span>${DATA.contributors.map(x=>esc(x.name)+' ('+x.count+'회)').join(', ')}</span><b>미커밋 변경</b><span class="${DATA.dirty_files?'warn':'ok'}">${DATA.dirty_files}개 항목</span><b>생성 시각</b><span>${new Date(DATA.generated).toLocaleString('ko-KR')}</span>`;
 $('#dayCount').textContent=`총 ${DATA.daily.length}일`;$('#dailyRows').innerHTML=[...DATA.daily].reverse().map(d=>`<tr class="${d.count?'':'zero'}"><td>${d.date}</td><td>${wd(d.date)}요일</td><td class="num">${d.count}회</td></tr>`).join('');$('#commitRows').innerHTML=[...DATA.commits].reverse().map(c=>`<tr><td>${new Date(c.author_time).toLocaleString('ko-KR')}</td><td>${esc(c.author)}</td><td>${esc(c.subject)}</td><td>${c.hash.slice(0,8)}</td><td class="num ${c.date_gap_hours>=24?'warn':''}">${c.date_gap_hours}시간</td></tr>`).join('');
 function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML}function draw(){const days=DATA.daily,svg=$('#chart'),w=svg.clientWidth||700,h=320,m={t:10,r:7,b:35,l:34},iw=w-m.l-m.r,ih=h-m.t-m.b,max=Math.max(5,...days.map(d=>d.count)),step=iw/days.length,bw=Math.max(1,step*.68);svg.setAttribute('viewBox',`0 0 ${w} ${h}`);svg.innerHTML='<defs><linearGradient id="grad" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#315bd5"/><stop offset="1" stop-color="#25a5be"/></linearGradient></defs>';[0,.25,.5,.75,1].forEach(q=>{const y=m.t+ih*(1-q),v=Math.round(max*q);svg.insertAdjacentHTML('beforeend',`<line class="gridline" x1="${m.l}" y1="${y}" x2="${w-m.r}" y2="${y}"/><text class="axis" x="${m.l-7}" y="${y+4}" text-anchor="end">${v}</text>`)});days.forEach((d,i)=>{const bh=d.count/max*ih,x=m.l+i*step+(step-bw)/2,y=m.t+ih-bh;svg.insertAdjacentHTML('beforeend',`<rect class="bar" x="${x}" y="${y}" width="${bw}" height="${bh}" rx="1"><title>${d.date}: ${d.count}회</title></rect>`)});[0,Math.floor((days.length-1)/2),days.length-1].forEach(i=>{const x=m.l+(i+.5)*step;svg.insertAdjacentHTML('beforeend',`<text class="axis" x="${x}" y="${h-9}" text-anchor="middle">${days[i].date.slice(5)}</text>`)});}draw();let t;addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(draw,120)});</script></body></html>'''
 
 
+def _static_report(data: dict, html: str) -> str:
+    """Render essential content before JavaScript, including offline previews."""
+    days = data['daily']
+    maximum = max(5, max(day['count'] for day in days))
+    step = 679 / len(days)
+    bars = []
+    for index, day in enumerate(days):
+        height = day['count'] / maximum * 275
+        x, y = 34 + index * step + step * .16, 285 - height
+        bars.append(f'<rect class="bar" x="{x:.2f}" y="{y:.2f}" width="{step * .68:.2f}" height="{height:.2f}"><title>{day["date"]}: {day["count"]}회</title></rect>')
+    chart = '<defs><linearGradient id="grad" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#315bd5"/><stop offset="1" stop-color="#25a5be"/></linearGradient></defs>'
+    for ratio in (0, .25, .5, .75, 1):
+        y = 285 - ratio * 275
+        chart += f'<line class="gridline" x1="34" y1="{y}" x2="713" y2="{y}"/><text class="axis" x="27" y="{y + 4}" text-anchor="end">{int(maximum * ratio + .5)}</text>'
+    chart += ''.join(bars)
+    for index in sorted({0, (len(days) - 1) // 2, len(days) - 1}):
+        chart += f'<text class="axis" x="{34 + (index + .5) * step:.2f}" y="311" text-anchor="middle">{days[index]["date"][5:]}</text>'
+    weekdays = '월화수목금토일'
+    daily_rows = ''.join(f'<tr><td>{day["date"]}</td><td>{weekdays[date.fromisoformat(day["date"]).weekday()]}요일</td><td class="num">{day["count"]}회</td></tr>' for day in reversed(days))
+    commit_rows = ''.join(f'<tr><td>{escape(item["author_time"])}</td><td>{escape(item["author"])}</td><td>{escape(item["subject"])}</td><td>{item["hash"][:8]}</td><td class="num">{item["date_gap_hours"]}시간</td></tr>' for item in reversed(data['commits']))
+    insights = f'<div class="insight"><span class="label">가장 활발한 날</span><strong>{data["peak_date"]} · {data["peak_count"]}회</strong></div><div class="insight"><span class="label">활동일</span><strong>{data["active_days"]}일 ({data["activity_rate"]}%)</strong></div><div class="insight"><span class="label">하루 / 활동일 평균</span><strong>{data["daily_average"]} / {data["active_average"]}회</strong></div><div class="insight"><span class="label">시각 이상 신호</span><strong>{len(data["suspicious"])}건</strong></div>'
+    meta = ''.join(f'<b>{label}</b><span>{escape(str(value))}</span>' for label, value in [('집계 대상', data['path']), ('원격 저장소', data['remote']), ('현재 브랜치', data['branch']), ('마지막 커밋일', data['last_commit']), ('작성자', ', '.join(f'{x["name"]} ({x["count"]}회)' for x in data['contributors'])), ('생성 시각', data['generated'])])
+    html = html.replace('<footer>', '<footer>집계 기준 커밋: ' + escape(data['head']) + '. 보고서 저장 커밋은 집계에서 제외합니다. ' )
+    fields = {'repoTitle': escape(data['repository']) + ' · ' + escape(data['branch']) + ' 브랜치', 'first': data['first'], 'today': data['today'], 'period': str(data['period']), 'total': str(data['total']), 'headBadge': 'HEAD · ' + data['head'], 'insights': insights, 'meta': meta, 'dayCount': f'총 {len(days)}일', 'dailyRows': daily_rows, 'commitRows': commit_rows}
+    for name, value in fields.items():
+        html = html.replace(f'id="{name}"></', f'id="{name}">{value}</')
+    return html.replace('<svg id="chart"></svg>', '<svg id="chart" viewBox="0 0 720 320" role="img" aria-label="일별 커밋 수">' + chart + '</svg>')
+
+
 def make_html(data: dict) -> str:
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
-    return HTML.replace("__TITLE__", escape(data["repository"])).replace("__DATA__", payload)
+    html = HTML.replace("__TITLE__", escape(data["repository"])).replace("__DATA__", payload)
+    return _static_report(data, html)
 
 
 def make_repository_guide(checked_path: str) -> str:
@@ -217,4 +247,5 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
 
