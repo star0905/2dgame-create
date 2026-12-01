@@ -1,6 +1,7 @@
 """No external window or pico2d needed. Run from project root."""
 from pathlib import Path
 import sys
+from math import hypot
 import types
 from PIL import Image
 
@@ -460,17 +461,42 @@ for room_name, (_, point, _) in EVIDENCE.items():
     press(ord('h'))
     assert case.active and case.charges == 0
     press(ord('h'))
-# Photographer checks equipment instead of taking pictures in another room.
+# Photographer needs an actually observed surveillance camera before a request.
 game_framework.change_mode(play_mode)
 play_mode.dialogue.pages = []
 photographer = play_mode.npcs[4]
 play_mode.stage.current_room = photographer.room
 play_mode.player.x, play_mode.player.y = photographer.x, photographer.y
 press(sdl.SDLK_e)
-assert photographer.room == 'study' and play_mode.stage.photographer_busy
-assert play_mode.dialogue.active
-assert any('장비' in ' '.join(lines) for _, lines in play_mode.dialogue.pages)
+assert not play_mode.stage.photographer_busy and photographer.room == 'banquet'
+assert all('초점' not in ' '.join(lines) for _, lines in play_mode.dialogue.pages)
 play_mode.dialogue.pages = []
+# Seeing only the security console is insufficient; a real camera must be seen.
+play_mode.stage.observe_device('camera')
+play_mode._interact_npc(photographer)
+assert not play_mode.stage.photographer_busy
+play_mode.dialogue.pages = []
+play_mode.stage.current_room = 'hall'
+play_mode._observe_current_room()
+assert 'hall' in play_mode.stage.observed_cameras
+play_mode.stage.current_room = photographer.room
+start = photographer.room, photographer.x, photographer.y
+play_mode._interact_npc(photographer)
+assert play_mode.stage.photographer_busy and play_mode.stage.photographer_remaining == 45
+assert (photographer.room, photographer.x, photographer.y) == start
+assert photographer.patrol == [('hall', (920, 790), 45.0)]
+assert play_mode.dialogue.active
+assert any('초점' in ' '.join(lines) for _, lines in play_mode.dialogue.pages)
+# A repeated conversation must not refresh the preparation effect.
+play_mode.stage.photographer_remaining = 30
+play_mode._interact_npc(photographer)
+assert play_mode.stage.photographer_remaining == 30
+play_mode.dialogue.pages = []
+for _ in range(600):
+    photographer.update(.05)
+assert photographer.room == 'hall'
+goal = ROOMS['hall'].point(920, 790)
+assert hypot(photographer.x - goal[0], photographer.y - goal[1]) < 5
 # The table itself blocks, the new south/north approach lanes stay open.
 play_mode.stage.current_room = 'banquet'
 for point in ((770, 220), (770, 427), (585, 298), (992, 298)):
@@ -566,6 +592,7 @@ def ready_robbery():
     play_mode.stage.athlete_unavailable = True
     play_mode.stage.security_disabled = True
     photographer = play_mode.npcs[4]
+    play_mode.stage.observe_camera('hall')
     play_mode._interact_npc(photographer)
     play_mode.dialogue.pages = []
     play_mode.player.pickup('knife')
@@ -815,6 +842,7 @@ assert play_mode.surveillance.disabled_remaining == 0
 # Photographer returns to their normal route after the diversion expires.
 game_framework.change_mode(play_mode)
 play_mode.dialogue.pages = []
+play_mode.stage.observe_camera('hall')
 play_mode._interact_npc(play_mode.npcs[4])
 assert play_mode.stage.photographer_busy
 play_mode.dialogue.pages = []
@@ -1151,33 +1179,58 @@ play_mode.text = lambda x, y, value, *args: captions.append(value)
 play_mode.draw()
 assert '작업용 문' in captions and '사용인 복도' not in captions
 play_mode.text = original_text
-# Door investigation itself is a valid discovery clue; no consumable is required.
+# A locked door cannot be opened by inspection, a memo, or H alone.
 actor.x, actor.y = ROOMS['kitchen'].point(1300, 179)
 assert play_mode._nearest_interactable().name == 'work_door_kitchen'
 press(sdl.SDLK_e)
-assert play_mode.stage.service_discovered and play_mode.investigation.charges == 0
+assert not play_mode.stage.service_discovered and not play_mode.stage.service_key_obtained
 assert play_mode.dialogue.active
+while play_mode.dialogue.active:
+    play_mode.dialogue.advance()
+case = play_mode.investigation
+memo = next(d for d in case.documents if d.record_id == 'delivery_memo')
+play_mode.stage.current_room = memo.room
+actor.x, actor.y = memo.x, memo.y
+assert play_mode._nearest_interactable() is memo
+press(sdl.SDLK_e)
+assert not play_mode.stage.service_discovered and 'delivery_memo' in case.records
+assert any('서랍' in line for line in case.records['delivery_memo'][2])
+assert case.charges == 0
+while play_mode.dialogue.active:
+    play_mode.dialogue.advance()
+# Collect from the actual cabinet surface while holding a tool; never lose it.
+def collect_service_key():
+    play_mode.stage.current_room = 'security_lobby'
+    drawer = next(p for p in play_mode.props if p.name == 'service_key_drawer')
+    play_mode.player.x, play_mode.player.y = ROOMS['security_lobby'].point(400, 325)
+    assert play_mode.stage.can_move(play_mode.player.x, play_mode.player.y)
+    assert play_mode._nearest_interactable() is drawer
+    press(sdl.SDLK_e)
+    while play_mode.dialogue.active:
+        play_mode.dialogue.advance()
+    return drawer
+
+actor.held_item = 'knife'
+drawer = collect_service_key()
+assert play_mode.stage.service_key_obtained and actor.held_item == 'knife'
+assert 'service_key' in case.records and not play_mode.stage.service_discovered
+before = len(case.records)
+press(sdl.SDLK_e)
+assert len(case.records) == before and actor.held_item == 'knife'
+while play_mode.dialogue.active:
+    play_mode.dialogue.advance()
+play_mode.stage.current_room = 'kitchen'
+actor.x, actor.y = ROOMS['kitchen'].point(1300, 179)
+press(sdl.SDLK_e)
+assert play_mode.stage.service_discovered and play_mode.stage.service_key_obtained
+assert actor.held_item == 'knife' and case.charges == 0
 while play_mode.dialogue.active:
     play_mode.dialogue.advance()
 actor.keys.add(sdl.SDLK_w)
 for _ in range(12):
-    actor.update(0.05)
+    actor.update(.05)
 assert play_mode.stage.current_room == 'service'
 actor.keys.clear()
-# The delivery memo is outside the passage and independently unlocks knowledge.
-game_framework.change_mode(play_mode)
-play_mode.dialogue.pages = []
-case = play_mode.investigation
-memo = next(d for d in case.documents if d.record_id == 'delivery_memo')
-assert memo.room == 'banquet'
-play_mode.stage.current_room = memo.room
-play_mode.player.x, play_mode.player.y = memo.x, memo.y
-assert play_mode._nearest_interactable() is memo
-press(sdl.SDLK_e)
-assert play_mode.stage.service_discovered and 'delivery_memo' in case.records
-assert case.charges == 0
-while play_mode.dialogue.active:
-    play_mode.dialogue.advance()
 play_mode.stage.current_room = 'kitchen'
 captions = []
 play_mode.text = lambda x, y, value, *args: captions.append(value)
@@ -1237,11 +1290,11 @@ for _ in range(600):
         break
 assert caught is expert and {'service', 'study'} <= visited
 assert not play_mode.stage.service_discovered
-# Retry resets discovery while keeping both ways to discover the route available.
+# Retry resets both the key and the lock; the route memo remains available.
 game_framework.change_mode(play_mode)
-assert not play_mode.stage.service_discovered
+assert not play_mode.stage.service_discovered and not play_mode.stage.service_key_obtained
 assert any(d.record_id == 'delivery_memo' for d in play_mode.investigation.documents)
-print('PASS: staff-door discovery, outside memo, closed boundary, shelf detour, camera cover/shutdown and undiscovered NPC pursuit')
+print('PASS: locked staff door, memo/key search, reusable key, shelf detour, camera cover/shutdown and NPC pursuit')
 
 # Use actual held movement across the entire banquet/kitchen doorway, not just its centre.
 for source, destination, key in (('banquet', 'kitchen', sdl.SDLK_a),
@@ -1399,15 +1452,31 @@ for discovered in (False, True):
             walker.update(.05)
             assert s.can_move(walker.x, walker.y)
         assert s.current_room == ('service' if discovered else 'kitchen')
-# The moved study-side gate can still be discovered using E.
+# The same persistent key also opens the study-side gate.
 game_framework.change_mode(play_mode)
 play_mode.dialogue.pages = []
+assert not play_mode.stage.service_key_obtained
+collect_service_key()
 play_mode.stage.current_room = 'study'
 play_mode.player.x, play_mode.player.y = study.point(73, 840)
 assert play_mode._nearest_interactable().name == 'work_door_study'
 press(sdl.SDLK_e)
 assert play_mode.stage.service_discovered
 print('PASS: top kitchen gate at full width, left-to-right staff corridor, study-left entrance and relocated E discovery')
+
+# The key/door remain accessible after preparation, without replacing the held tool.
+game_framework.change_mode(play_mode)
+play_mode.dialogue.pages = []
+play_mode.stage.finish_preparation()
+play_mode.player.held_item = 'coffee'
+collect_service_key()
+play_mode.stage.current_room = 'study'
+play_mode.player.x, play_mode.player.y = ROOMS['study'].point(73, 840)
+press(sdl.SDLK_e)
+assert play_mode.stage.service_discovered and play_mode.player.held_item == 'coffee'
+game_framework.change_mode(play_mode)
+assert not play_mode.stage.service_key_obtained and not play_mode.stage.service_discovered
+assert not play_mode.stage.observed_cameras
 
 # Exact phase transitions and audio lifecycle using a recording mixer substitute.
 from music import music, MusicBus
@@ -1493,7 +1562,7 @@ for facing, point in (('down', (520, 390)), ('left', (580, 437))):
         assert play_mode._interaction_hint(memo) == '[E] 배식 동선 메모 조사'
         charges = play_mode.investigation.charges
         press(sdl.SDLK_e)
-        assert play_mode.dialogue.active and play_mode.stage.service_discovered
+        assert play_mode.dialogue.active and not play_mode.stage.service_discovered
         assert 'delivery_memo' in play_mode.investigation.records
         assert actor.held_item == 'knife' and play_mode.investigation.charges == charges
 # Reading cannot extend arbitrarily across the room.
@@ -1660,7 +1729,7 @@ press(ord('h'))
 assert case.active and case.charges == 0
 case.x, case.y = ROOMS['kitchen'].point(*TRACES['kitchen'][1])
 press(sdl.SDLK_e)
-assert st.service_discovered and case.service_hint_found
+assert not st.service_discovered and not st.service_key_obtained and case.service_hint_found
 assert 'kitchen' in case.trace_notes
 # Ordinary evidence and extra traces remain separate, allowing new deductions.
 for room_name, (_, point, _) in EVIDENCE.items():
@@ -1668,7 +1737,7 @@ for room_name, (_, point, _) in EVIDENCE.items():
     case.inspect(room_name)
 assert sum(entry[0] == '재구성 추론' for entry in case.notebook_entries()) == 2
 assert case.charges == 0
-print('PASS: walkable aftermath traces/footprints, H-based staff-route discovery, separate notes and cross-room deductions')
+print('PASS: walkable aftermath traces, H route clues without opening locks, separate notes and deductions')
 
 # Do not introduce people/devices through global status flags before observation.
 def status_text():
@@ -1712,7 +1781,7 @@ st.current_room = 'foyer'
 assert '선수: 수면 중' in status_text()  # Learned existence persists across rooms.
 st.current_room = 'banquet'
 banquet_text = status_text()
-assert 'photographer' in st.observed_npcs and '장비 점검 25초' in banquet_text
+assert 'photographer' in st.observed_npcs and '카메라 점검 25초' in banquet_text
 assert '금고 경보:' not in banquet_text
 st.current_room = 'vault'
 vault_text = status_text()
@@ -1736,7 +1805,7 @@ play_mode.player.x, play_mode.player.y = ROOMS['banquet'].point(580,437)
 assert play_mode.stage.can_move(play_mode.player.x,play_mode.player.y)
 assert play_mode._nearest_interactable() is memo
 press(sdl.SDLK_e)
-assert play_mode.stage.service_discovered and 'delivery_memo' in play_mode.investigation.records
+assert not play_mode.stage.service_discovered and 'delivery_memo' in play_mode.investigation.records
 print('PASS: banquet memo, per-entity discovery, no initial/unseen/aftermath status leaks, persistence/reset and unnamed unseen pursuers')
 
 # Evidence does not invent an interview with an NPC the player has never seen.

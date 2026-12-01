@@ -10,7 +10,7 @@ from pursuit import Pursuit
 from result_mode import SUSPICION_FAILURE
 from surveillance import Surveillance
 from dialogue import (Dialogue, WELCOME, ATHLETE_REQUEST, ATHLETE_DRINK,
-                      ATHLETE_SLEEP, ATHLETE_TESTIMONY, SECURITY)
+                      ATHLETE_SLEEP, ATHLETE_TESTIMONY, SECURITY, scene)
 from game_data import load_json
 from pico2d import clear_canvas, update_canvas, get_events, draw_rectangle, SDL_KEYDOWN, SDL_QUIT
 from sdl2 import (SDLK_ESCAPE, SDLK_e, SDLK_q, SDLK_SPACE, SDLK_RETURN, SDLK_BACKSPACE,
@@ -79,7 +79,10 @@ def init():
             interaction_surface=config.get('interaction_surface')))
     props = [
         FixedProp(config['name'], config['room'],
-                  *ROOMS[config['room']].point(*config['point']), config['label'])
+                  *ROOMS[config['room']].point(*config['point']), config['label'],
+                  interaction_surface=config.get('interaction_surface'),
+                  display_position=(ROOMS[config['room']].point(*config['display_position'])
+                                    if 'display_position' in config else None))
         for config in _WORLD_DATA['props']
     ]
     for obj in npcs + [player]:
@@ -133,8 +136,9 @@ def _observe_current_room():
                 stage.observe_device('alarm')
             elif prop.name == 'camera_console':
                 stage.observe_device('camera')
-    if any(c.room == stage.current_room for c in surveillance.cameras):
-        stage.observe_device('camera')
+    for camera in surveillance.cameras:
+        if camera.room == stage.current_room:
+            stage.observe_camera(camera.room)
 
 
 def _known_status_entries():
@@ -145,7 +149,7 @@ def _known_status_entries():
         state = '경보 발생' if stage.alarm_active else ('점검 중' if stage.security_disabled else '작동 중')
         entries.append('금고 경보: ' + state)
     if 'photographer' in stage.observed_npcs:
-        state = f'장비 점검 {stage.photographer_remaining:.0f}초' if stage.photographer_busy else '촬영 중'
+        state = f'카메라 점검 {stage.photographer_remaining:.0f}초' if stage.photographer_busy else '촬영 중'
         entries.append('사진작가: ' + state)
     return entries
 
@@ -233,14 +237,22 @@ def _interact_npc(npc):
         stage.security_disabled = True
         _speak(SECURITY)
     elif npc.character == 'photographer':
+        if stage.photographer_busy:
+            _speak(scene('PHOTOGRAPHER_BUSY'))
+            return
+        camera = next((c for c in surveillance.cameras
+                       if c.room in stage.observed_cameras), None)
+        if camera is None:
+            _speak(scene('PHOTOGRAPHER_GREETING'))
+            return
+        inspection = _WORLD_DATA['photographer_inspection']
         stage.photographer_busy = True
-        stage.photographer_remaining = 45.0
-        npc.set_patrol([])
-        npc.move_to_room('study', [(156, 739), (158, 758)])
+        stage.photographer_remaining = float(inspection['duration'])
+        # Use the existing door/path-finding patrol instead of teleporting to a room.
+        npc.set_patrol([(camera.room, tuple(inspection['points'][camera.room]),
+                         float(inspection['duration']))])
         npc.working = True
-        _speak((('주인공', '아까부터 카메라가 이상해 보이는데, 확인해 보는 게 어때?'),
-                ('정수빈 (사진작가)', '초점이 자꾸 어긋나네. 서재에서 45초 정도 장비를 살펴볼게.'),
-                ('상황', '정수빈은 촬영을 멈추고 서재로 향했다.')))
+        _speak(scene('PHOTOGRAPHER_REQUEST', room=ROOMS[camera.room].label))
     elif npc.character == 'planner':
         _speak((('한지우 (파티 총무)', '개관 행사 때는 손님이 정말 많았지. 그때 준비하던 기록도 아직 여기저기 남아 있을 거야.'),))
     elif npc.character == 'chef':
@@ -269,12 +281,18 @@ def _interact_prop(prop):
     global input_code_mode, entered_code, safe_feedback, hovered_safe_key
     _observe_current_room()
     if prop.name in ('work_door_kitchen', 'work_door_study'):
-        if stage.discover_service():
-            _speak((('상황', '문 아래에 식기 운반용 수레가 드나든 흔적이 있다.'),
-                    ('상황', '문을 밀자 저택 뒤편을 돌아가는 사용인 복도가 나타났다.'),
-                    ('상황', '안쪽에는 감시 카메라가 작동하고 있다.')))
+        if not stage.service_key_obtained:
+            _speak(scene('SERVICE_DOOR_LOCKED'))
+        elif stage.discover_service():
+            _speak(scene('SERVICE_UNLOCK'))
         else:
-            _say('작업문은 열려 있다. 안쪽으로 사용인 복도가 이어진다.')
+            _speak(scene('SERVICE_ALREADY_OPEN'))
+    elif prop.name == 'service_key_drawer':
+        if stage.take_service_key():
+            investigation.collect_record('service_key')
+            _speak(scene('SERVICE_KEY_FOUND'))
+        else:
+            _speak(scene('SERVICE_KEY_EMPTY'))
     elif prop.name == 'safe':
         if stage.safe_open:
             if stage.jewel_taken:
@@ -316,8 +334,6 @@ def interact():
         return
     if isinstance(target, SceneRecord):
         _, label, lines = investigation.collect_record(target.record_id)
-        if target.record_id == 'delivery_memo':
-            stage.discover_service()
         _speak(tuple((label, line) for line in lines) +
                (('상황', '내용을 수첩에 기록했다. [N]으로 다시 볼 수 있다.'),))
     elif isinstance(target, CaseFile):
@@ -453,8 +469,6 @@ def handle_events():
                     player.keys.clear()
                 elif event.key == SDLK_e:
                     response = investigation.inspect(stage.current_room)
-                    if investigation.service_hint_found:
-                        stage.discover_service()
                     _say(response, 8)
                     if stage.current_room == 'hall' and 'athlete' in stage.observed_npcs and investigation.last_inspected_kind == 'evidence' and response.startswith('흔적을 수첩'):
                         _speak(ATHLETE_TESTIMONY)
@@ -527,7 +541,7 @@ def update():
     if photographer_was_busy and not stage.photographer_busy and not pursuit.active:
         _resume_photographer()
         if 'photographer' in stage.observed_npcs:
-            _say('사진작가가 장비 점검을 마치고 연회장으로 돌아옵니다.', 6)
+            _say(scene('PHOTOGRAPHER_RETURN')[0][1], 6)
     if was_preparing and not stage.can_prepare:
         _say('준비 시간이 끝났습니다. 이제 남은 상황에서 행동해야 합니다.', 10)
     room_before = stage.current_room

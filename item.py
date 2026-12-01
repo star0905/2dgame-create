@@ -38,12 +38,16 @@ class WorldItem:
 
 
 class FixedProp:
-    def __init__(self, name, room, x, y, label):
+    def __init__(self, name, room, x, y, label, interaction_surface=None, display_position=None):
         self.name = name
         self.room = room
         self.x, self.y = x, y
         self.label = label
+        self.interaction_surface = (ROOMS[room].rect(interaction_surface)
+                                    if interaction_surface is not None else None)
+        self.display_position = display_position
         self.visible = True
 
     def draw(self):
-        text(int(self.x - 7 * len(self.label)), int(self.y + 15), self.label, 15, (255, 236, 179))
+        x, y = self.display_position or (self.x, self.y + 15)
+        text(int(x - 7 * len(self.label)), int(y), self.label, 15, (255, 236, 179))

@@ -22,16 +22,28 @@ class Stage:
     difficulty: str = 'normal'
     preparation_finished: bool = False
     service_discovered: bool = False
+    service_key_obtained: bool = False
     alarm_active: bool = False
     safe_open_remaining: float = 0.0
     observed_npcs: set = field(default_factory=set)
     observed_devices: set = field(default_factory=set)
+    observed_cameras: set = field(default_factory=set)
 
     def observe_npc(self, character):
         self.observed_npcs.add(character)
 
     def observe_device(self, device):
         self.observed_devices.add(device)
+
+    def observe_camera(self, room):
+        self.observed_cameras.add(room)
+        self.observe_device('camera')
+
+    def take_service_key(self):
+        if self.service_key_obtained:
+            return False
+        self.service_key_obtained = True
+        return True
 
     @property
     def can_prepare(self):
@@ -68,6 +80,8 @@ class Stage:
         return not self.room.blocks_furniture(x, y, radius)
 
     def discover_service(self):
+        if not self.service_key_obtained:
+            return False
         newly_found = not self.service_discovered
         self.service_discovered = True
         return newly_found

@@ -7,8 +7,14 @@ from ui import text
 _DIALOGUE_DATA = load_json('dialogue.json')
 
 
+def scene(name, **values):
+    """Read editable speaker/text pairs and substitute only supplied scene fields."""
+    return tuple((speaker, speech.format(**values))
+                 for speaker, speech in _DIALOGUE_DATA[name])
+
+
 def _dialogue(name):
-    return tuple(tuple(line) for line in _DIALOGUE_DATA[name])
+    return scene(name)
 
 
 WELCOME = _dialogue('WELCOME')
