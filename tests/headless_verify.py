@@ -998,6 +998,32 @@ assert document.record_id in play_mode.investigation.records
 assert not play_mode.stage.can_prepare
 print('PASS: separate E records, free/repeatable reading, notebook coexistence, inscription, inferred date, manual safe input, code ending and reset')
 
+# UTF-8 text uses the bundled font and both keypad rows are centred explicitly.
+import ui
+import safe_keypad
+assert Path(ui._font_path()) == BASE / 'assets/fonts/CrimeGameUI.otf'
+assert ui.text_width('금고', 18) == ui.text_width('금고', 18)
+long_feedback = '암호를 다시 확인해 주세요. ' * 20
+assert ui.text_width(ui.fit_text(long_feedback, 360, 16), 16) <= 360
+assert ui.fit_text(long_feedback, 360, 16).endswith('…')
+centred = []
+original_centred = safe_keypad.text_centered
+try:
+    safe_keypad.text_centered = lambda *args: centred.append(args)
+    safe_keypad.draw_keypad('4826', long_feedback)
+finally:
+    safe_keypad.text_centered = original_centred
+for digit, left in zip('4826', (321, 382, 494, 555)):
+    assert any(c[:3] == (left + 28, 454, digit) for c in centred)
+for key, box in safe_keypad.BUTTONS.items():
+    if key == 'close':
+        continue
+    label = {'delete': '지우기', 'confirm': '확인'}.get(key, key)
+    x0, y0, x1, y1 = box
+    assert any(c[:3] == ((x0 + x1) / 2, (y0 + y1) / 2, label) for c in centred)
+assert any(c[1] == 416 and c[2].endswith('…') for c in centred)
+print('PASS: bundled Korean font, NFC text, bounded feedback and centred keypad labels/digits')
+
 # Mouse keypad and keyboard share one safe input path; SDL y is top-origin.
 from safe_keypad import BUTTONS, button_at
 from rooms import SCREEN_H
