@@ -64,7 +64,7 @@ def draw():
     text(455, 240, f'<  {game_settings.LABELS[game_settings.difficulty]}  >', 24)
     text(215, 185, '준비 시간', 22, (245, 225, 192))
     text(455, 185, f'<  {game_settings.clock(game_settings.preparation_seconds)}  >', 24)
-    text(215, 128, '노멀 3분 / 하드 1분 · 난이도는 준비 시간 기준', 17, (211, 196, 179))
+    text(215, 128, game_settings.DESCRIPTIONS[game_settings.difficulty], 17, (211, 196, 179))
     text(215, 100, '↑↓ 항목 선택   ←→ 변경   시간은 15초씩 조정', 17)
     text(215, 73, f'M 음악 {"끄기" if not game_settings.music_muted else "켜기"}   - / + 음량 {round(game_settings.music_volume * 100 / 128)}%', 14, (211, 196, 179))
     text(292, 37, 'Enter / Space  사건 재현 시작', 21, (255, 221, 151))

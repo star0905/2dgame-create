@@ -1,17 +1,20 @@
 """All mansion NPCs use the same animated class with different data."""
 from math import hypot
 from sprite import SpriteAnimator
-from ui import text
-from rooms import ROOMS
+from ui import text, text_width
+from rooms import ROOMS, SCREEN_W
 from pursuit import clear_segment
 from npc_ai import NPCBrain
+from game_settings import npc_sensitivity
 
 
 class NPC:
-    def __init__(self, character, display_name, room, path, speed=55):
+    def __init__(self, character, display_name, room, path, speed=55, *, difficulty='normal'):
         self.character = character
         self.display_name = display_name
         self.speed = speed
+        self.difficulty = difficulty
+        self.sensitivity = npc_sensitivity(character, difficulty)
         self.sprite = SpriteAnimator(character, fps=6)
         self.working = True
         self.visible = True
@@ -63,22 +66,27 @@ class NPC:
         self.brain.reset()
 
     def can_see(self, player):
-        if not self.visible or not self.working:
+        if not self.visible or not self.working or self.sleeping:
             return False
         dx, dy = player.x - self.x, player.y - self.y
         dist = hypot(dx, dy)
-        if dist > 165 or dist < 0.001:
+        if dist > self.sensitivity['sight_range'] or dist < 0.001:
             return False
         if not clear_segment(self.room, (self.x, self.y), (player.x, player.y)):
             return False
         dx, dy = dx / dist, dy / dist
         vec = {'down': (0, -1), 'up': (0, 1),
                'left': (-1, 0), 'right': (1, 0)}[self.sprite.facing]
-        return dx * vec[0] + dy * vec[1] >= 0.1
+        return dx * vec[0] + dy * vec[1] >= self.sensitivity['fov_min_dot']
 
     def draw(self):
         if not self.visible:
             return
         self.sprite.draw(self.x, self.y, 52, 74)
         name = self.display_name + (' · 추적 중!' if self.pursuing else (' · 수면 중 Zzz' if self.sleeping else ''))
-        text(int(self.x - 52), int(self.y + 86), name, 14, (253, 249, 239))
+        heightened = self.sensitivity['heightened'] and not self.sleeping
+        if heightened and not self.pursuing:
+            name += ' · 경계형'
+        color = (255, 184, 126) if heightened else (253, 249, 239)
+        label_x = max(20, min(self.x - 52, SCREEN_W - 20 - text_width(name, 14)))
+        text(int(label_x), int(self.y + 86), name, 14, color)

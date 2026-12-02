@@ -60,7 +60,8 @@ def init():
     player = Player(stage)
     npcs = [
         NPC(config['character'], config['display_name'], config['room'],
-            [tuple(point) for point in config['path']], config['speed'])
+            [tuple(point) for point in config['path']], config['speed'],
+            difficulty=stage.difficulty)
         for config in _WORLD_DATA['npcs']
     ]
     for npc in npcs:

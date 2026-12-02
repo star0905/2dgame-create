@@ -8,9 +8,16 @@ LABELS = _SETTINGS['labels']
 MIN_PREPARATION = _SETTINGS['min_preparation']
 MAX_PREPARATION = _SETTINGS['max_preparation']
 TIME_STEP = _SETTINGS['time_step']
+DESCRIPTIONS = _SETTINGS['difficulty_descriptions']
 
 difficulty = 'normal'
 preparation_seconds = PRESETS[difficulty]
+
+
+def npc_sensitivity(character, name='normal'):
+    """Return a fresh profile so each game/NPC keeps its selected difficulty."""
+    mode = _SETTINGS['npc_sensitivity'][name]
+    return {**mode['default'], **mode['types'].get(character, {})}
 
 
 def select_difficulty(name):
