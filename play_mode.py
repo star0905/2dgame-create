@@ -26,9 +26,8 @@ from npc import NPC
 from item import WorldItem, FixedProp, ITEM_LABELS
 from sprite import ASSETS, image_for
 from ui import text, text_width
+from reconstruction import build_report
 
-# Opening-event month/day inferred from ordinary records; entered manually.
-DEMO_SAFE_CODE = '1125'
 INTERACT_RANGE = 74
 interaction_choice = 0
 interaction_context = None
@@ -46,15 +45,15 @@ def init():
     global notice_text, notice_timer, investigation, dialogue, pursuit, surveillance
     global safe_feedback, hovered_safe_key, ambience, interaction_choice, interaction_context
     interaction_choice, interaction_context = 0, None
-    investigation = Investigation()
+    history.start_attempt()
+    investigation = Investigation(history.case)
     pursuit = Pursuit()
     surveillance = Surveillance()
     dialogue = Dialogue()
     dialogue.start(WELCOME)
     game_world.clear()
-    history.start_attempt()
     stage = Stage(preparation_remaining=float(game_settings.preparation_seconds),
-                  difficulty=game_settings.difficulty)
+                  difficulty=game_settings.difficulty, case=history.case)
     ambience = PhaseFeedback(stage)
     game_world.add_object(MansionMap(stage), 0)
     player = Player(stage)
@@ -119,8 +118,9 @@ def _end(won, reason, *, abandoned=False):
     import result_mode
     if not history.active:
         return
+    report = build_report(stage, investigation) if won and not abandoned else None
     summary = history.finish_attempt(won, abandoned=abandoned)
-    result_mode.configure(won, reason, abandoned=abandoned, summary=summary)
+    result_mode.configure(won, reason, abandoned=abandoned, summary=summary, report=report)
     game_framework.change_mode(result_mode)
 
 
@@ -319,6 +319,8 @@ def _interact_prop(prop):
     elif prop.name == 'camera_console':
         if stage.can_prepare:
             surveillance.disable()
+            stage.camera_disabled_used = True
+            investigation.collect_record('camera_maintenance')
             _say('감시 카메라가 45초 동안 정지합니다. 금고 경보와는 별개입니다.', 8)
         else:
             _say('준비가 끝나 카메라 점검 설정을 바꿀 수 없습니다.', 5)
@@ -395,7 +397,7 @@ def _apply_safe_action(action):
         if len(entered_code) < 4:
             safe_feedback = '네 자리를 모두 입력해 주세요.'
             return
-        if entered_code == DEMO_SAFE_CODE:
+        if entered_code == stage.safe_code:
             stage.finish_preparation()
             ambience.sync(stage)
             stage.safe_open = True
@@ -538,7 +540,7 @@ def update():
     ambience.sync(stage)
     if not safe_was_open and stage.safe_open and stage.robbery_triggered:
         _say('금고가 열렸습니다. [E]로 보석을 가져갈 수 있습니다.', 8)
-    if photographer_was_busy and not stage.photographer_busy and not pursuit.active:
+    if photographer_was_busy and not stage.photographer_busy and not stage.robbery_triggered:
         _resume_photographer()
         if 'photographer' in stage.observed_npcs:
             _say(scene('PHOTOGRAPHER_RETURN')[0][1], 6)
@@ -551,10 +553,14 @@ def update():
     notice_timer = max(0, notice_timer - dt)
     if stage.current_room != room_before:
         notice_timer = 0
+    witness_notice = pursuit.observe_jewel(stage, player, npcs)
+    if witness_notice:
+        _say(witness_notice, 8)
+        notice_text, notice_timer = witness_notice, 4
     if stage.exit_attempted:
         stage.exit_attempted = False
         if player.held_item == 'jewel':
-            _end(True, '범인은 주인을 위협해 금고를 열게 한 뒤, 보석을 챙겨 뒤쫓는 사람들을 피해 현관으로 빠져나갔을 겁니다.' if stage.robbery_triggered else '범인은 사람들의 눈을 피해 금고를 열고, 보석을 챙겨 현관으로 빠져나갔을 겁니다.')
+            _end(True, build_report(stage, investigation).ending)
         else:
             _end(False, '만약 범인에게 이럴 용기가 있었더라면 좋았을 텐데.', abandoned=True)
         return
@@ -627,6 +633,8 @@ def draw():
     text(765, 623, f'의심도  {stage.suspicion} / 4', 19,
          (249, 151, 154) if stage.suspicion >= 3 else (253, 240, 190))
     pursuit_phase = '개방 대기' if stage.safe_open_remaining > 0 else ('보석 확보' if not stage.jewel_taken else '탈출')
+    if stage.jewel_witnessed and not stage.robbery_triggered:
+        pursuit_phase = '보석 목격 · 탈출'
     phase = ('추적 중 · ' + pursuit_phase) if pursuit.active else ('준비 ' + game_settings.clock(stage.preparation_remaining) if stage.can_prepare else '● 준비 종료')
     text(390, 622, f'{game_settings.LABELS[stage.difficulty]} · {phase}', 19,
          (255, 117, 108) if not stage.can_prepare else ((255, 159, 137) if stage.preparation_remaining <= 30 else (255, 231, 177)))

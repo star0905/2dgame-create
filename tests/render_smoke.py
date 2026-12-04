@@ -176,6 +176,40 @@ for role in ('athlete', 'it_expert', 'photographer'):
  assert SDL_RenderReadPixels(renderer,None,SDL_PIXELFORMAT_ABGR8888,pixels,960*4) == 0
  Image.frombytes('RGBA',(960,640),bytes(pixels)).save(out/('hard_'+role+'.png'))
 print('PASS: real SDL renders both difficulty descriptions and all three hard NPC types')
+# Render actual evidence grades and the second page with the bundled Korean font.
+from reconstruction import build_report
+from investigation import Investigation
+from stage import Stage
+from case_scenario import CaseScenario
+from aftermath import TRACES
+st = Stage(case=CaseScenario(3, 7))
+case = Investigation(st.case)
+def save_result(name, report):
+ result_mode.configure(True, report.ending, summary=summary, report=report)
+ result_mode.draw()
+ pixels = (ctypes.c_ubyte*(960*640*4))()
+ assert SDL_RenderReadPixels(renderer,None,SDL_PIXELFORMAT_ABGR8888,pixels,960*4) == 0
+ Image.frombytes('RGBA',(960,640),bytes(pixels)).save(out/(name+'.png'))
+save_result('evidence_missing', build_report(st, case))
+for record in ('event_month','entry_day','opening_plaque','delivery_memo','service_key','camera_maintenance'):
+ case.collect_record(record)
+for room in ('foyer','kitchen','hall'):
+ case.notes[room] = ('조사', ())
+save_result('evidence_code_complete', build_report(st, case))
+st.jewel_witnessed = True
+save_result('evidence_exposed_code', build_report(st, case))
+st.robbery_triggered = st.athlete_unavailable = st.service_used = st.camera_disabled_used = True
+report = build_report(st, case)
+assert report.complete and len(report.steps) == 5
+save_result('evidence_robbery_complete', report)
+result_mode.show_evidence = True
+for page in (0,1):
+ result_mode.evidence_page = page
+ result_mode.draw()
+ pixels = (ctypes.c_ubyte*(960*640*4))()
+ assert SDL_RenderReadPixels(renderer,None,SDL_PIXELFORMAT_ABGR8888,pixels,960*4) == 0
+ Image.frombytes('RGBA',(960,640),bytes(pixels)).save(out/f'evidence_page_{page+1}.png')
+print('PASS: evidence/action result grades, witnessed-code ending and two-page proof report render in SDL')
 play_mode.finish();p.close_canvas()
 print('PASS: real SDL rendered all 9 rooms: closed/open/urgent, plus spatial aftermath, robbery countdown and OGG playback')
 

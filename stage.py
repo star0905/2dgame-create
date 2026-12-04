@@ -1,6 +1,7 @@
 """Room/background + small amount of stage geometry and game flags."""
 from dataclasses import dataclass, field
 from rooms import ROOMS
+from case_scenario import CaseScenario
 
 DOOR_ESCAPE_GRACE = 1.0
 
@@ -15,6 +16,11 @@ class Stage:
     safe_open: bool = False
     robbery_triggered: bool = False
     jewel_taken: bool = False
+    jewel_witnessed: bool = False
+    jewel_witnesses: set = field(default_factory=set)
+    service_used: bool = False
+    camera_disabled_used: bool = False
+    case: CaseScenario = field(default_factory=CaseScenario)
     current_room: str = 'foyer'
     exit_attempted: bool = False
     warning_timer: float = 0.0
@@ -34,6 +40,10 @@ class Stage:
 
     def observe_npc(self, character):
         self.observed_npcs.add(character)
+
+    @property
+    def safe_code(self):
+        return self.case.code
 
     def observe_device(self, device):
         self.observed_devices.add(device)
@@ -98,9 +108,11 @@ class Stage:
                 if door.target == 'outside':
                     self.exit_attempted = True
                     return False
+                if self.current_room == 'service' or door.target == 'service':
+                    self.service_used = True
                 self.current_room = door.target
                 player.x, player.y = self.room.point(*door.arrival)
-                if self.robbery_triggered:
+                if self.robbery_triggered or self.jewel_witnessed:
                     self.capture_grace = DOOR_ESCAPE_GRACE
                 return True
         return False
@@ -111,7 +123,7 @@ class Stage:
 
     def hazard_of(self, player):
         # Once the threat starts, capture replaces stealth suspicion.
-        if self.robbery_triggered:
+        if self.robbery_triggered or self.jewel_witnessed:
             return None
         # A visitor is not suspicious just for being visible.
         if player.held_item == 'jewel':
