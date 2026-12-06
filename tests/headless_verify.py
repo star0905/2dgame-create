@@ -337,6 +337,48 @@ assert not play_mode.investigation.notes
 assert all(f.visible for f in play_mode.investigation.files)
 print('PASS: files, consumption, frozen reconstruction, notebook, all evidence and reset')
 
+# Every material placement can teach the first pickup, independently of charges.
+for first_index in range(len(play_mode.investigation.files)):
+    game_framework.change_mode(play_mode)
+    play_mode.dialogue.pages = []
+    case = play_mode.investigation
+    assert not case.material_intro_seen
+    actor = play_mode.player
+    actor.pickup('knife')
+    packet = case.files[first_index]
+    play_mode.stage.current_room = packet.room
+    actor.x, actor.y = packet.x, packet.y
+    actor.keys.add(sdl.SDLK_w)
+    press(sdl.SDLK_e)
+    assert case.charges == 1 and not packet.visible
+    assert case.material_intro_seen and play_mode.dialogue.active
+    assert not actor.keys and actor.held_item == 'knife'
+    pages = str(play_mode.dialogue.pages)
+    assert '힌트' in pages and '[H]' in pages and '[E]' in pages
+    before = (play_mode.stage.preparation_remaining, play_mode.history.seconds,
+              [(n.x, n.y) for n in play_mode.npcs])
+    play_mode.update()
+    assert before == (play_mode.stage.preparation_remaining, play_mode.history.seconds,
+                      [(n.x, n.y) for n in play_mode.npcs])
+    # E advances the guide without collecting another charge.
+    play_mode.handle_events()
+    assert case.charges == 1
+    while play_mode.dialogue.active:
+        play_mode.dialogue.advance()
+    case.open_scene(packet.room, actor)
+    assert case.charges == 0
+    case.close(actor)
+    packet = case.files[(first_index + 1) % len(case.files)]
+    play_mode.stage.current_room = packet.room
+    actor.x, actor.y = packet.x, packet.y
+    press(sdl.SDLK_e)
+    assert case.charges == 1 and not packet.visible
+    assert not play_mode.dialogue.active and case.material_intro_seen
+game_framework.change_mode(play_mode)
+play_mode.dialogue.pages = []
+assert not play_mode.investigation.material_intro_seen
+print('PASS: first material guide in every room, dialogue pause, E advance, spent-charge non-repeat and retry reset')
+
 # Combining works in either order and consumes each ingredient once.
 for first_index, second_index in ((2, 1), (1, 2)):
     game_framework.change_mode(play_mode)
