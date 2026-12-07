@@ -2,6 +2,8 @@
 import os,sys,ctypes
 from pathlib import Path
 from tempfile import TemporaryDirectory
+_record_storage = TemporaryDirectory(prefix='crimegame-render-records-')
+os.environ['CRIMEGAME_RECORDS_PATH'] = str(Path(_record_storage.name) / 'records.json')
 os.environ['SDL_VIDEODRIVER']='dummy'
 os.environ['SDL_AUDIODRIVER']='dummy'
 os.environ['SDL_RENDER_DRIVER']='software'
@@ -227,6 +229,35 @@ while play_mode.dialogue.active:
  play_mode.dialogue.advance()
 assert page == 2
 print('PASS: first material pickup guide renders both pages in real SDL')
+from player_records import records
+records.record_result(False, 12, difficulty='normal', preparation_seconds=180)
+records.record_result(True, 82, difficulty='normal', preparation_seconds=180, complete=True)
+records.record_result(True, 57, difficulty='hard', preparation_seconds=60, complete=True)
+def save_records_frame(name):
+ pixels = (ctypes.c_ubyte*(960*640*4))()
+ assert SDL_RenderReadPixels(renderer,None,SDL_PIXELFORMAT_ABGR8888,pixels,960*4) == 0
+ Image.frombytes('RGBA',(960,640),bytes(pixels)).save(out/(name+'.png'))
+for difficulty in ('normal', 'hard'):
+ game_settings.select_difficulty(difficulty)
+ title_mode.init()
+ title_mode.draw()
+ save_records_frame('records_title_' + difficulty)
+game_settings.adjust_time(1)
+title_mode.draw()
+save_records_frame('records_title_no_best')
+failed_attempt = RunHistory()
+failed_attempt.start_attempt()
+failed_attempt.update(22)
+failure_summary = failed_attempt.finish_attempt(False)
+result_mode.configure(False, result_mode.SUSPICION_FAILURE, summary=failure_summary,
+                      record_context=('hard', 60))
+result_mode.draw()
+save_records_frame('records_game_over')
+records.save_failed = True
+result_mode.draw()
+save_records_frame('records_save_warning')
+records.save_failed = False
+print('PASS: lifetime counters, both difficulty bests, empty records, game over and save warning render in SDL')
 play_mode.finish();p.close_canvas()
 print('PASS: real SDL rendered all 9 rooms: closed/open/urgent, plus spatial aftermath, robbery countdown and OGG playback')
 

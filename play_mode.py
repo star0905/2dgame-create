@@ -27,6 +27,7 @@ from item import WorldItem, FixedProp, ITEM_LABELS
 from sprite import ASSETS, image_for
 from ui import text, text_width
 from reconstruction import build_report
+from player_records import records
 
 INTERACT_RANGE = 74
 interaction_choice = 0
@@ -44,7 +45,9 @@ def init():
     global stage, player, npcs, items, props, message, input_code_mode, entered_code, msg_timer
     global notice_text, notice_timer, investigation, dialogue, pursuit, surveillance
     global safe_feedback, hovered_safe_key, ambience, interaction_choice, interaction_context
+    global attempt_settings
     interaction_choice, interaction_context = 0, None
+    attempt_settings = (game_settings.difficulty, game_settings.preparation_seconds)
     history.start_attempt()
     investigation = Investigation(history.case)
     pursuit = Pursuit()
@@ -119,8 +122,12 @@ def _end(won, reason, *, abandoned=False):
     if not history.active:
         return
     report = build_report(stage, investigation) if won and not abandoned else None
+    records.record_result(won, history.seconds, difficulty=attempt_settings[0],
+                          preparation_seconds=attempt_settings[1],
+                          complete=report is not None and report.complete, abandoned=abandoned)
     summary = history.finish_attempt(won, abandoned=abandoned)
-    result_mode.configure(won, reason, abandoned=abandoned, summary=summary, report=report)
+    result_mode.configure(won, reason, abandoned=abandoned, summary=summary, report=report,
+                          record_context=attempt_settings)
     game_framework.change_mode(result_mode)
 
 
