@@ -190,8 +190,8 @@ def interact():
         return
     if isinstance(target, CaseFile):
         target.visible = False
-        investigation.charges += 2
-        _say('현장 조사 자료 2개 획득. 원하는 방에서 [H]로 사용하세요.', 9)
+        investigation.charges += 1
+        _say('현장 조사 자료 1개 획득. 원하는 방에서 [H]로 사용하세요.', 9)
     elif isinstance(target, NPC):
         _interact_npc(target)
     elif isinstance(target, WorldItem):
