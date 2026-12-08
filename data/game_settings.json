@@ -1,0 +1,13 @@
+{
+  "presets": {
+    "normal": 180,
+    "hard": 60
+  },
+  "labels": {
+    "normal": "노멀",
+    "hard": "하드"
+  },
+  "min_preparation": 30,
+  "max_preparation": 300,
+  "time_step": 15
+}
