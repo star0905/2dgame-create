@@ -101,20 +101,27 @@ class Pursuit:
         self.crossing_grace = {}
 
     def start(self, stage, npcs):
-        # A quiet code theft leaves everyone on their normal schedule.
-        if self.active or not stage.robbery_triggered:
+        # Refresh participants as temporary preparation effects expire.
+        if not stage.robbery_triggered:
             return False
-        self.active = True
-        self.delay = 1.5
-        self.pursuers = [npc for npc in npcs if npc.character in ('it_expert', 'planner', 'photographer')
-                         and npc.visible and not npc.sleeping]
-        for npc in self.pursuers:
+        was_active = self.active
+        for npc in npcs:
+            role = npc.character
+            joins = ((role == 'athlete' and not stage.athlete_unavailable) or
+                     (role == 'photographer' and not stage.photographer_busy) or
+                     (role in ('it_expert', 'planner') and (stage.alarm_active or stage.jewel_taken)))
+            if not joins or not npc.visible or npc.sleeping or npc in self.pursuers:
+                continue
             npc.pursuing = True
             npc.working = True
+            self.pursuers.append(npc)
             self.routes[npc] = []
             self.replan[npc] = 0.0
-            self.crossing_grace[npc] = 0.0
-        return True
+            self.crossing_grace[npc] = 1.5 if self.active else 0.0
+        if self.pursuers and not self.active:
+            self.active = True
+            self.delay = 1.5
+        return self.active and not was_active
 
     def update(self, dt, stage, player):
         if not self.active:

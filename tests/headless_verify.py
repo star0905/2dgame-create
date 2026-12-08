@@ -86,11 +86,10 @@ hazard=stage.hazard_of(p)
 assert hazard==('knife_outside_kitchen',2)
 p.held_item='jewel'
 assert stage.hazard_of(p)[1]==2
-assert stage.robbery_outcome()[0]==False
+assert stage.robbery_outcome()[0] is True and not stage.safe_open
+assert stage.safe_open_remaining == 6 and stage.alarm_active
 assert stage.robbery_triggered
-stage.athlete_unavailable=True
-stage.security_disabled=True
-stage.photographer_busy=True
+stage = Stage(athlete_unavailable=True, security_disabled=True, photographer_busy=True)
 assert stage.robbery_outcome()[0]==True and stage.safe_open
 
 title_mode.init()
@@ -578,6 +577,10 @@ def ready_robbery():
     press(sdl.SDLK_e)
     assert play_mode.player.held_item == 'jewel'
     assert play_mode.pursuit.active
+    assert {n.character for n in play_mode.pursuit.pursuers} == {'it_expert', 'planner'}
+    play_mode.stage.photographer_busy = False
+    play_mode.stage.photographer_remaining = 0
+    play_mode.pursuit.start(play_mode.stage, play_mode.npcs)
     assert {n.character for n in play_mode.pursuit.pursuers} == {'it_expert', 'planner', 'photographer'}
     return play_mode.pursuit
 
@@ -823,6 +826,7 @@ play_mode.player.x, play_mode.player.y = expert.x, expert.y
 assert not play_mode.pursuit.start(play_mode.stage, play_mode.npcs)
 assert not expert.pursuing
 play_mode.stage.robbery_triggered = True
+play_mode.stage.jewel_taken = True
 assert play_mode.pursuit.start(play_mode.stage, play_mode.npcs)
 play_mode.pursuit.delay = 0
 play_mode.pursuit.pursuers = [expert]
@@ -1155,6 +1159,7 @@ play_mode.dialogue.pages = []
 expert = play_mode.npcs[2]
 expert.move_to_room('kitchen', [(1300, 185)])
 play_mode.stage.robbery_triggered = True
+play_mode.stage.jewel_taken = True
 play_mode.stage.current_room = 'study'
 actor = play_mode.player
 actor.x, actor.y = ROOMS['study'].point(350, 840)
@@ -1394,3 +1399,71 @@ for doc in play_mode.investigation.documents:
     if doc.record_id != 'delivery_memo':
         assert doc.interaction_position(actor.x, actor.y) == (doc.x, doc.y)
 print('PASS: delivery memo E access above/below/left/right before/after preparation, hint/route discovery, no consumption and range limit')
+
+# Every preparation combination must start a playable robbery, with real obstacles.
+from itertools import product
+for athlete_done, security_done, photo_done in product((False, True), repeat=3):
+    game_framework.change_mode(play_mode)
+    play_mode.dialogue.pages = []
+    st = play_mode.stage
+    st.athlete_unavailable = athlete_done
+    st.security_disabled = security_done
+    st.photographer_busy = photo_done
+    st.photographer_remaining = 45 if photo_done else 0
+    play_mode.npcs[1].sleeping = athlete_done
+    actor = play_mode.player
+    actor.held_item = 'knife'
+    owner = play_mode.npcs[0]
+    st.current_room = 'vault'
+    actor.x, actor.y = owner.x, owner.y
+    press(sdl.SDLK_e)
+    assert game_framework.current_mode is play_mode and st.robbery_triggered
+    assert st.alarm_active == (not security_done)
+    expected = set()
+    if not athlete_done: expected.add('athlete')
+    if not photo_done: expected.add('photographer')
+    if not security_done: expected.update(('it_expert', 'planner'))
+    assert {n.character for n in play_mode.pursuit.pursuers} == expected
+    safe = play_mode.props[0]
+    actor.x, actor.y = safe.x, safe.y
+    if not security_done:
+        press(sdl.SDLK_e)
+        assert actor.held_item is None and not play_mode.input_code_mode
+        assert st.safe_open_remaining == 6 and not st.safe_open
+        st.update(3)
+        assert not st.safe_open
+        st.update(3)
+    press(sdl.SDLK_e)
+    assert st.safe_open and actor.held_item == 'jewel'
+    assert {'it_expert', 'planner'} <= {n.character for n in play_mode.pursuit.pursuers}
+# Temporary photographer preparation suppresses pursuit until its actual expiry.
+game_framework.change_mode(play_mode)
+play_mode.dialogue.pages = []
+st = play_mode.stage
+st.athlete_unavailable = st.security_disabled = st.photographer_busy = True
+st.photographer_remaining = .1
+st.robbery_outcome()
+play_mode.pursuit.start(st, play_mode.npcs)
+assert not play_mode.pursuit.active
+st.update(.2)
+play_mode.pursuit.start(st, play_mode.npcs)
+assert {n.character for n in play_mode.pursuit.pursuers} == {'photographer'}
+# An unprepared athlete really navigates and captures, rather than failing a check.
+game_framework.change_mode(play_mode)
+play_mode.dialogue.pages = []
+st = play_mode.stage
+st.security_disabled = st.photographer_busy = True
+st.photographer_remaining = 45
+st.robbery_outcome()
+chase = play_mode.pursuit
+chase.start(st, play_mode.npcs)
+assert [n.character for n in chase.pursuers] == ['athlete']
+chase.delay = 0
+st.current_room = 'foyer'
+play_mode.player.x, play_mode.player.y = ROOMS['foyer'].point(233, 357)
+for _ in range(600):
+    caught = chase.update(.05, st, play_mode.player)
+    if caught: break
+assert caught is play_mode.npcs[1]
+print('PASS: all 8 robbery preparations stay playable; alarm delay, early pursuit, delayed photographer and actual athlete capture')
+

@@ -90,7 +90,7 @@ class MoveToChaseTarget(NPCNode):
         if b.pursuit.replan[n] <= 0:
             b.pursuit.routes[n] = path_to(n.room, (n.x, n.y), goal)
             b.pursuit.replan[n] = 0.35
-        status = b.move_along(b.pursuit.routes[n], goal, 150.0)
+        status = b.move_along(b.pursuit.routes[n], goal, 172.0 if n.character == 'athlete' else 150.0)
         if status == Status.FAILURE:
             b.pursuit.replan[n] = 0.0
         return status

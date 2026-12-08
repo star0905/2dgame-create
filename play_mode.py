@@ -188,6 +188,7 @@ def _interact_npc(npc):
             stage.finish_preparation()
             ambience.sync(stage)
             passed, explanation = stage.robbery_outcome()
+            pursuit.start(stage, npcs)
             if passed:
                 _say('강도 이벤트 성공: ' + explanation, 10)
             else:
@@ -214,6 +215,8 @@ def _interact_prop(prop):
                 _jewel_acquired()
             else:
                 _say('보석을 들려면 현재 물건을 [Q]로 내려놓으세요.')
+        elif stage.robbery_triggered:
+            _say(f'금고 개방 중입니다. 남은 시간 {stage.safe_open_remaining:.1f}초. 접근하는 사람들을 피하세요.', 5)
         else:
             input_code_mode = True
             entered_code = ''
@@ -284,7 +287,8 @@ def _resume_photographer():
 
 
 def _jewel_acquired():
-    if pursuit.start(stage, npcs):
+    pursuit.start(stage, npcs)
+    if pursuit.active:
         player.keys.clear()
         _say('보석을 가져가자 저택 곳곳에서 다급한 발소리가 들립니다! 현관으로 탈출하세요.', 10)
     else:
@@ -439,8 +443,11 @@ def update():
         return
     was_preparing = stage.can_prepare
     photographer_was_busy = stage.photographer_busy
+    safe_was_open = stage.safe_open
     stage.update(dt)
     ambience.sync(stage)
+    if not safe_was_open and stage.safe_open and stage.robbery_triggered:
+        _say('금고가 열렸습니다. [E]로 보석을 가져갈 수 있습니다.', 8)
     if photographer_was_busy and not stage.photographer_busy and not pursuit.active:
         _resume_photographer()
         _say('사진작가가 장비 점검을 마치고 연회장으로 돌아옵니다.', 6)
@@ -465,6 +472,7 @@ def update():
     if stage.suspicion >= 4:
         _end(False, SUSPICION_FAILURE)
         return
+    pursuit.start(stage, npcs)
     captor = pursuit.update(dt, stage, player)
     if captor is not None:
         _end(False, f'{captor.display_name}에게 붙잡혔습니다. 이 동선이었다면 범인은 현관에 도착하지 못했겠군요. 다른 탈출 방법을 생각해 봐야겠습니다.')
@@ -514,13 +522,24 @@ def draw():
     text(24, 624, f'{period}  ·  {stage.room.label}', 22, (255, 243, 207))
     text(765, 623, f'의심도  {stage.suspicion} / 4', 19,
          (249, 151, 154) if stage.suspicion >= 3 else (253, 240, 190))
-    phase = '추적 중 · 탈출' if pursuit.active else ('준비 ' + game_settings.clock(stage.preparation_remaining) if stage.can_prepare else '● 준비 종료')
+    pursuit_phase = '개방 대기' if stage.safe_open_remaining > 0 else ('보석 확보' if not stage.jewel_taken else '탈출')
+    phase = ('추적 중 · ' + pursuit_phase) if pursuit.active else ('준비 ' + game_settings.clock(stage.preparation_remaining) if stage.can_prepare else '● 준비 종료')
     text(390, 622, f'{game_settings.LABELS[stage.difficulty]} · {phase}', 19,
          (255, 117, 108) if not stage.can_prepare else ((255, 159, 137) if stage.preparation_remaining <= 30 else (255, 231, 177)))
     if surveillance.disabled_remaining > 0:
         text(24, 590, f'카메라 정지 {surveillance.disabled_remaining:.0f}초', 15, (153, 215, 188))
     if notice_timer > 0:
         text(280, 590, notice_text, 14, (249, 151, 145))
+    if not investigation.active:
+        draw_rectangle(20, 95, 940, 121, 29, 23, 22, filled=True)
+        athlete_status = '수면 중' if stage.athlete_unavailable else '활동 중'
+        alarm_status = '경보 발생' if stage.alarm_active else ('점검 중' if stage.security_disabled else '작동 중')
+        photo_status = f'장비 점검 {stage.photographer_remaining:.0f}초' if stage.photographer_busy else '촬영 중'
+        text(28, 112, f'선수: {athlete_status}   |   금고 경보: {alarm_status}   |   사진작가: {photo_status}', 15, (255, 159, 137) if 0 < stage.photographer_remaining <= 10 else (238, 212, 177))
+        if pursuit.active:
+            text(825, 112, f'추적 {len(pursuit.pursuers)}명', 15, (249, 151, 145))
+        if stage.safe_open_remaining > 0:
+            text(340, 480, f'금고 개방 중  {stage.safe_open_remaining:.1f}초', 19, (255, 151, 122))
     draw_rectangle(0, 0, 959, 93, 29, 23, 22, 255, filled=True)
     held = ITEM_LABELS.get(player.held_item, '없음')
     text(24, 82, f'소지품  {held}', 17, (251, 222, 157))
