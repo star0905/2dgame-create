@@ -10,7 +10,7 @@ from pursuit import Pursuit
 from result_mode import SUSPICION_FAILURE
 from surveillance import Surveillance
 from dialogue import (Dialogue, WELCOME, ATHLETE_REQUEST, ATHLETE_DRINK,
-                      ATHLETE_SLEEP, ATHLETE_TESTIMONY, SECURITY)
+                      ATHLETE_SLEEP, ATHLETE_TESTIMONY, SECURITY, scene)
 from game_data import load_json
 from pico2d import clear_canvas, update_canvas, get_events, draw_rectangle, SDL_KEYDOWN, SDL_QUIT
 from sdl2 import (SDLK_ESCAPE, SDLK_e, SDLK_q, SDLK_SPACE, SDLK_RETURN, SDLK_BACKSPACE,
@@ -79,7 +79,10 @@ def init():
             interaction_surface=config.get('interaction_surface')))
     props = [
         FixedProp(config['name'], config['room'],
-                  *ROOMS[config['room']].point(*config['point']), config['label'])
+                  *ROOMS[config['room']].point(*config['point']), config['label'],
+                  interaction_surface=config.get('interaction_surface'),
+                  display_position=(ROOMS[config['room']].point(*config['display_position'])
+                                    if 'display_position' in config else None))
         for config in _WORLD_DATA['props']
     ]
     for obj in npcs + [player]:
@@ -269,12 +272,18 @@ def _interact_prop(prop):
     global input_code_mode, entered_code, safe_feedback, hovered_safe_key
     _observe_current_room()
     if prop.name in ('work_door_kitchen', 'work_door_study'):
-        if stage.discover_service():
-            _speak((('상황', '문 아래에 식기 운반용 수레가 드나든 흔적이 있다.'),
-                    ('상황', '문을 밀자 저택 뒤편을 돌아가는 사용인 복도가 나타났다.'),
-                    ('상황', '안쪽에는 감시 카메라가 작동하고 있다.')))
+        if not stage.service_key_obtained:
+            _speak(scene('SERVICE_DOOR_LOCKED'))
+        elif stage.discover_service():
+            _speak(scene('SERVICE_UNLOCK'))
         else:
-            _say('작업문은 열려 있다. 안쪽으로 사용인 복도가 이어진다.')
+            _speak(scene('SERVICE_ALREADY_OPEN'))
+    elif prop.name == 'service_key_drawer':
+        if stage.take_service_key():
+            investigation.collect_record('service_key')
+            _speak(scene('SERVICE_KEY_FOUND'))
+        else:
+            _speak(scene('SERVICE_KEY_EMPTY'))
     elif prop.name == 'safe':
         if stage.safe_open:
             if stage.jewel_taken:
@@ -316,8 +325,6 @@ def interact():
         return
     if isinstance(target, SceneRecord):
         _, label, lines = investigation.collect_record(target.record_id)
-        if target.record_id == 'delivery_memo':
-            stage.discover_service()
         _speak(tuple((label, line) for line in lines) +
                (('상황', '내용을 수첩에 기록했다. [N]으로 다시 볼 수 있다.'),))
     elif isinstance(target, CaseFile):
@@ -453,8 +460,6 @@ def handle_events():
                     player.keys.clear()
                 elif event.key == SDLK_e:
                     response = investigation.inspect(stage.current_room)
-                    if investigation.service_hint_found:
-                        stage.discover_service()
                     _say(response, 8)
                     if stage.current_room == 'hall' and 'athlete' in stage.observed_npcs and investigation.last_inspected_kind == 'evidence' and response.startswith('흔적을 수첩'):
                         _speak(ATHLETE_TESTIMONY)

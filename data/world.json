@@ -285,6 +285,25 @@
         190
       ],
       "label": "카메라 점검 단말"
+    },
+    {
+      "name": "service_key_drawer",
+      "room": "security_lobby",
+      "point": [
+        400,
+        325
+      ],
+      "display_position": [
+        400,
+        270
+      ],
+      "interaction_surface": [
+        360,
+        185,
+        440,
+        300
+      ],
+      "label": "서랍"
     }
   ]
 }
