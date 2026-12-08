@@ -389,10 +389,11 @@ def draw():
 
     for door in stage.room.doors:
         x, y = stage.room.point(*door.point)
-        restricted = door.target == 'vault' and stage.vault_restricted
-        label = '금고실 · 출입 제한' if restricted else door.label
+        restricted = door.target in ('vault', 'security_lobby', 'security_room') and stage.vault_restricted
+        label = ROOMS[door.target].label + ' · 출입 제한' if restricted else door.label
         label_color = (255, 169, 151) if restricted else (251, 223, 153)
         width = 39 + 13 * len(label)
+        x = max(22 + width / 2, min(938 - width / 2, x))
         draw_rectangle(int(x - width / 2), int(y - 12), int(x + width / 2),
                        int(y + 13), 31, 24, 23, 245, filled=True)
         text(int(x - 7 * len(label)), int(y + 7), label, 15, label_color)

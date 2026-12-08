@@ -68,7 +68,7 @@ class Stage:
             return ('stolen_jewel_visible', 2)
         if player.held_item == 'knife' and self.current_room != 'kitchen':
             return ('knife_outside_kitchen', 2)
-        if self.current_room == 'vault' and self.vault_restricted:
+        if self.current_room in ('vault', 'security_lobby', 'security_room') and self.vault_restricted:
             return ('restricted_study', 1)
         return None
 
