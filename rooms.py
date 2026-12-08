@@ -8,7 +8,8 @@ from math import hypot
 
 from sprite import ASSETS, image_for
 from pico2d import draw_rectangle
-from door_art import draw_door, sprite_layout
+from door_art import draw_door
+from mansion_art import draw_extension, work_passage
 
 SCREEN_W, SCREEN_H = 960, 640
 VIEW_W, VIEW_H = 920, 490
@@ -26,7 +27,7 @@ class Door:
     arrival: tuple = ()
 
     def opening_bounds(self, room):
-        """Door art and the lateral trigger use the same source-map half-span."""
+        """The lateral trigger span in canvas coordinates."""
         x, y = room.point(*self.point)
         half_span = self.span * room.scale
         if self.direction[0]:
@@ -34,9 +35,10 @@ class Door:
         return x - half_span, y - 13, x + half_span, y + 13
 
     def caption_position(self, room):
-        x, _ = room.point(*self.point)
-        _, _, (_, center_y, _, height) = sprite_layout(self, room)
-        return x, min(575, center_y + height / 2 + 14)
+        x, y = room.point(*self.point)
+        if self.direction[0]:
+            y += self.span * room.scale
+        return x, min(575, y + 24)
 
     def reached(self, room, x, y, dx, dy):
         px, py = room.point(*self.point)
@@ -219,9 +221,14 @@ class MansionMap:
         self.draw_doors(room)
 
     def draw_doors(self, room):
+        # Ordinary connections already have passages in their room paintings.
         for door in room.doors:
-            closed = door.target == 'service' and not self.stage.service_discovered
-            draw_door(door, room, closed)
+            if door.target != 'service':
+                continue
+            if self.stage.service_discovered:
+                work_passage(room, door)
+            else:
+                draw_door(door, room, closed=True)
 
     def draw_extension(self, name, room):
         # Reuse parquet/stone textures from the supplied mansion, with furniture
