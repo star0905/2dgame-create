@@ -404,6 +404,17 @@ play_mode.handle_events()
 assert play_mode.player.held_item == 'coffee'
 assert play_mode.dialogue.active
 print('PASS: greeting, paused dialogue, expert script and coffee refill')
+
+# Surface items have accessible pickup spots distinct from their display spots.
+game_framework.change_mode(play_mode)
+play_mode.dialogue.pages = []
+for index in (0, 1, 3):
+    obj = play_mode.items[index]
+    play_mode.stage.current_room = obj.room
+    assert obj.display_position is not None
+    assert play_mode.stage.can_move(obj.x, obj.y)
+    play_mode.player.x, play_mode.player.y = obj.x, obj.y
+    assert play_mode._nearest_interactable() is obj
 # The table itself blocks, the new south/north approach lanes stay open.
 play_mode.stage.current_room = 'banquet'
 for point in ((770, 220), (770, 427), (585, 298), (992, 298)):

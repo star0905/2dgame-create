@@ -41,10 +41,13 @@ def init():
         NPC('planner', '한지우 (파티 총무)', 'study', [(348, 718), (359, 743)], 26),
     ]
     items = [
-        WorldItem('knife', 'kitchen', *ROOMS['kitchen'].point(1357, 312)),
-        WorldItem('sleeping_pills', 'study', *ROOMS['study'].point(151, 808)),
+        WorldItem('knife', 'kitchen', *ROOMS['kitchen'].point(1260, 372),
+                  display_position=ROOMS['kitchen'].point(1260, 313)),
+        WorldItem('sleeping_pills', 'study', *ROOMS['study'].point(332, 786),
+                  display_position=ROOMS['study'].point(285, 782)),
         WorldItem('protein', 'foyer', *ROOMS['foyer'].point(306, 309)),
-        WorldItem('coffee', 'banquet', *ROOMS['banquet'].point(928, 211)),
+        WorldItem('coffee', 'banquet', *ROOMS['banquet'].point(994, 270),
+                  display_position=ROOMS['banquet'].point(993, 217)),
     ]
     props = [
         FixedProp('safe', 'vault', *ROOMS['vault'].point(1231, 734), '금고'),
