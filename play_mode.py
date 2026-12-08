@@ -225,6 +225,7 @@ def handle_events():
 def update():
     global msg_timer, notice_text, notice_timer
     dt = game_framework.frame_time
+    stage.update(dt)
     room_before = stage.current_room
     game_world.update(dt)
     msg_timer = max(0, msg_timer - dt)
