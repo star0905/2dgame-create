@@ -114,9 +114,9 @@ def _speak(lines):
 
 def _end(won, reason, *, abandoned=False):
     import result_mode
-    summary = history.finish_attempt(won)
-    if summary is None:
+    if not history.active:
         return
+    summary = history.finish_attempt(won, abandoned=abandoned)
     result_mode.configure(won, reason, abandoned=abandoned, summary=summary)
     game_framework.change_mode(result_mode)
 

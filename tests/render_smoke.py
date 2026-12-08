@@ -2,8 +2,6 @@
 import os,sys,ctypes
 from pathlib import Path
 from tempfile import TemporaryDirectory
-_history_storage = TemporaryDirectory(prefix='crimegame-render-history-')
-os.environ['CRIMEGAME_HISTORY_PATH'] = str(Path(_history_storage.name) / 'history.json')
 os.environ['SDL_VIDEODRIVER']='dummy'
 os.environ['SDL_AUDIODRIVER']='dummy'
 os.environ['SDL_RENDER_DRIVER']='software'
@@ -114,7 +112,7 @@ for state in ('before_sleep', 'after_sleep'):
  Image.frombytes('RGBA',(960,640),bytes(pixels)).save(out/(state+'.png'))
 from run_history import RunHistory
 import result_mode
-example = RunHistory(Path(_history_storage.name) / 'summary-example.json')
+example = RunHistory()
 for won, seconds in ((False,35),(False,20),(True,42)):
  example.start_attempt()
  example.update(seconds)
@@ -125,6 +123,13 @@ result_mode.draw()
 pixels = (ctypes.c_ubyte*(960*640*4))()
 assert SDL_RenderReadPixels(renderer,None,SDL_PIXELFORMAT_ABGR8888,pixels,960*4) == 0
 Image.frombytes('RGBA',(960,640),bytes(pixels)).save(out/'success_attempt_summary.png')
+# No count, success phrase or time block is drawn in the withdrawal ending.
+result_mode.configure(False, '만약 범인에게 이럴 용기가 있었더라면 좋았을 텐데.', abandoned=True, summary=summary)
+assert result_mode.run_summary is None
+result_mode.draw()
+pixels = (ctypes.c_ubyte*(960*640*4))()
+assert SDL_RenderReadPixels(renderer,None,SDL_PIXELFORMAT_ABGR8888,pixels,960*4) == 0
+Image.frombytes('RGBA',(960,640),bytes(pixels)).save(out/'withdrawal_no_summary.png')
 play_mode.finish();p.close_canvas()
 print('PASS: real SDL rendered all 9 rooms: closed/open/urgent, plus spatial aftermath, robbery countdown and OGG playback')
 

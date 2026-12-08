@@ -17,7 +17,7 @@ run_summary = None
 def configure(won, why, *, abandoned=False, summary=None):
     global victory, reason, withdrawal_ending, run_summary
     victory, reason, withdrawal_ending = bool(won), why, abandoned
-    run_summary = summary
+    run_summary = None if abandoned else summary
 
 
 def init(): pass
@@ -37,7 +37,7 @@ def handle_events():
 
 
 def draw_attempt_summary(framed=True):
-    if run_summary is None:
+    if withdrawal_ending or run_summary is None:
         return
     if framed:
         draw_rectangle(90, 145, 870, 230, 29, 27, 27, filled=True)
@@ -47,8 +47,6 @@ def draw_attempt_summary(framed=True):
         label = f'누적 게임오버 {run_summary.failures}회 · 다음은 {run_summary.failures + 1}번째 도전'
     text(110, 205, label, 20, (255, 224, 171))
     text(110, 170, f'이번 도전 {duration_text(run_summary.seconds)} · 누적 플레이 {duration_text(run_summary.total_seconds)}', 18, (211, 207, 192))
-    if not run_summary.saved:
-        text(110, 130, '기록 파일을 저장하지 못했습니다. 이번 실행 중에는 횟수가 유지됩니다.', 14, (244, 137, 145))
 
 
 def draw():
@@ -58,7 +56,6 @@ def draw():
         text(90, 410, '윤시현 (탐정)', 23, (255, 220, 158))
         for index, line in enumerate(textwrap.wrap(reason, width=35)):
             text(90, 350 - index * 36, line, 25, (241, 238, 232))
-        draw_attempt_summary(framed=False)
         text(340, 80, '[R] 다시 시도    [Esc] 종료', 18, (165, 162, 158))
         update_canvas()
         return
