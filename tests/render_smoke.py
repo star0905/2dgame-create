@@ -130,6 +130,29 @@ result_mode.draw()
 pixels = (ctypes.c_ubyte*(960*640*4))()
 assert SDL_RenderReadPixels(renderer,None,SDL_PIXELFORMAT_ABGR8888,pixels,960*4) == 0
 Image.frombytes('RGBA',(960,640),bytes(pixels)).save(out/'withdrawal_no_summary.png')
+# Actual SDL glyph coverage and visible-ink alignment, including input slots.
+from ui import font, _font_path
+from safe_keypad import draw_keypad, BUTTONS
+from sdl2.sdlttf import TTF_GlyphIsProvided32
+face = font(26).font
+for value in list(range(0xac00, 0xd7a4)) + list(map(ord, '0123456789↑↓←→●×…·')):
+ assert TTF_GlyphIsProvided32(face, value), hex(value)
+p.clear_canvas()
+draw_keypad('4826', '암호가 맞지 않습니다. 다시 확인하세요.')
+pixels = (ctypes.c_ubyte*(960*640*4))()
+assert SDL_RenderReadPixels(renderer,None,SDL_PIXELFORMAT_ABGR8888,pixels,960*4) == 0
+keypad_image = Image.frombytes('RGBA',(960,640),bytes(pixels))
+keypad_image.save(out/'keypad_alignment.png')
+for box in [v for k,v in BUTTONS.items() if k != 'close'] + [(x,430,x+56,478) for x in (321,382,494,555)]:
+ left,bottom,right,top = box
+ crop = keypad_image.crop((left+4,640-top+4,right-4,640-bottom-4))
+ ink = Image.new('1', crop.size)
+ ink.putdata([r > 200 and g > 160 and b > 100 for r,g,b,a in crop.getdata()])
+ bounds = ink.getbbox()
+ assert bounds, box
+ cx,cy = (bounds[0]+bounds[2])/2, (bounds[1]+bounds[3])/2
+ assert abs(cx-crop.width/2) <= 2 and abs(cy-crop.height/2) <= 2, (box,bounds,crop.size)
+print('PASS: SDL provides all 11172 Hangul syllables and UI symbols; keypad ink centred within 2 pixels')
 play_mode.finish();p.close_canvas()
 print('PASS: real SDL rendered all 9 rooms: closed/open/urgent, plus spatial aftermath, robbery countdown and OGG playback')
 

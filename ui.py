@@ -41,4 +41,29 @@ def text_width(string, size=18):
 
 
 def text(x, y, string, size=18, color=(255, 255, 255)):
-    font(size).draw(x, y, str(string), color)
+    font(size).draw(x, y, normalize("NFC", str(string)), color)
+
+
+def text_centered(x, y, string, size=18, color=(255, 255, 255)):
+    """Centre visible glyphs rather than a font's padded line rectangle."""
+    value = normalize('NFC', str(string))
+    measured = _measurement_font(size)
+    box = measured.getbbox(value)
+    ink = measured.getmask(value).getbbox()
+    if ink is None:
+        return
+    left, top, right, bottom = (box[0] + ink[0], box[1] + ink[1],
+                                box[0] + ink[2], box[1] + ink[3])
+    line_height = sum(measured.getmetrics())
+    text(x - (left + right) / 2, y + (top + bottom - line_height) / 2,
+         value, size, color)
+
+
+def fit_text(string, max_width, size=18):
+    """Keep short labels inside their box, including long JSON feedback."""
+    value = normalize('NFC', str(string))
+    if text_width(value, size) <= max_width:
+        return value
+    while value and text_width(value + '…', size) > max_width:
+        value = value[:-1]
+    return value + '…'
