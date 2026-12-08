@@ -11,6 +11,7 @@ from result_mode import SUSPICION_FAILURE
 from surveillance import Surveillance
 from dialogue import (Dialogue, WELCOME, ATHLETE_REQUEST, ATHLETE_DRINK,
                       ATHLETE_SLEEP, ATHLETE_TESTIMONY, SECURITY)
+from game_data import load_json
 from pico2d import clear_canvas, update_canvas, get_events, draw_rectangle, SDL_KEYDOWN, SDL_QUIT
 from sdl2 import (SDLK_ESCAPE, SDLK_e, SDLK_q, SDLK_SPACE, SDLK_RETURN, SDLK_BACKSPACE,
                   SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN,
@@ -32,6 +33,12 @@ INTERACT_RANGE = 74
 interaction_choice = 0
 interaction_context = None
 FACING_VECTORS = {'up': (0, 1), 'down': (0, -1), 'left': (-1, 0), 'right': (1, 0)}
+_WORLD_DATA = load_json('world.json')
+
+
+def _patrol_for(character):
+    config = next(npc for npc in _WORLD_DATA['npcs'] if npc['character'] == character)
+    return [(room, tuple(point), wait) for room, point, wait in config.get('patrol', [])]
 
 
 def init():
@@ -52,36 +59,28 @@ def init():
     game_world.add_object(MansionMap(stage), 0)
     player = Player(stage)
     npcs = [
-        NPC('owner', '김재현 (부자)', 'vault', [(1330, 805), (1350, 805)], 24),
-        NPC('athlete', '박준혁 (태권도 선수)', 'hall', [(752, 870)], 82),
-        NPC('it_expert', '이도현 (보안 전문가)', 'security_room', [(720, 220)], 68),
-        NPC('chef', '서유진 (요리사)', 'kitchen', [(1360, 244)], 66),
-        NPC('photographer', '정수빈 (사진작가)', 'banquet', [(907, 210)], 63),
-        NPC('planner', '한지우 (파티 총무)', 'banquet', [(585, 220)], 72),
+        NPC(config['character'], config['display_name'], config['room'],
+            [tuple(point) for point in config['path']], config['speed'])
+        for config in _WORLD_DATA['npcs']
     ]
-    npcs[1].set_patrol([('hall', (750, 870), 3), ('foyer', (233, 330), 4)])
-    npcs[2].set_patrol([('security_room', (720, 220), 4), ('security_lobby', (620, 340), 4)])
-    npcs[3].set_patrol([('kitchen', (1360, 250), 4), ('banquet', (994, 270), 3)])
-    _resume_photographer()
-    npcs[5].set_patrol([('banquet', (585, 220), 4), ('study', (350, 820), 5)])
-    items = [
-        WorldItem('knife', 'kitchen', *ROOMS['kitchen'].point(1260, 372),
-                  display_position=ROOMS['kitchen'].point(1260, 296),
-                  interaction_surface=(1221, 308, 1320, 356)),
-        WorldItem('sleeping_pills', 'study', *ROOMS['study'].point(332, 786),
-                  display_position=ROOMS['study'].point(285, 782),
-                  interaction_surface=(193, 751, 311, 824)),
-        WorldItem('coffee', 'banquet', *ROOMS['banquet'].point(994, 270),
-                  display_position=ROOMS['banquet'].point(993, 217),
-                  interaction_surface=(965, 220, 1021, 254)),
-    ]
+    for npc in npcs:
+        patrol = _patrol_for(npc.character)
+        if patrol:
+            npc.set_patrol(patrol)
+    items = []
+    for config in _WORLD_DATA['items']:
+        room = ROOMS[config['room']]
+        point = room.point(*config['point'])
+        display_position = (room.point(*config['display_position'])
+                            if 'display_position' in config else None)
+        items.append(WorldItem(
+            config['item_name'], config['room'], *point,
+            display_position=display_position,
+            interaction_surface=config.get('interaction_surface')))
     props = [
-        FixedProp('safe', 'vault', *ROOMS['vault'].point(1231, 734), '금고'),
-        FixedProp('alarm', 'vault', *ROOMS['vault'].point(1419, 764), '경보 장치'),
-        FixedProp('cake', 'banquet', *ROOMS['banquet'].point(910, 300), '케이크'),
-        FixedProp('work_door_kitchen', 'kitchen', *ROOMS['kitchen'].point(1300, 179), '작업용 문'),
-        FixedProp('work_door_study', 'study', *ROOMS['study'].point(65, 840), '보조문'),
-        FixedProp('camera_console', 'security_room', *ROOMS['security_room'].point(575, 190), '카메라 점검 단말'),
+        FixedProp(config['name'], config['room'],
+                  *ROOMS[config['room']].point(*config['point']), config['label'])
+        for config in _WORLD_DATA['props']
     ]
     for obj in npcs + [player]:
         game_world.add_object(obj, 1)
@@ -352,8 +351,8 @@ def interact():
 
 
 def _resume_photographer():
-    npcs[4].set_patrol([('banquet', (910, 215), 4), ('banquet', (600, 400), 3),
-                        ('banquet', (910, 400), 4)])
+    next(npc for npc in npcs if npc.character == 'photographer').set_patrol(
+        _patrol_for('photographer'))
 
 
 def _jewel_acquired():
