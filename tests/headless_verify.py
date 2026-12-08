@@ -2025,3 +2025,86 @@ assert chase.update(.1, st, actor) is None and (expert.x, expert.y) == position
 game_framework.change_mode(play_mode)
 assert play_mode.stage.capture_grace == 0
 print('PASS: doorway escape at 30/60 FPS, pause/expiry/reset, pursuer entry spacing time and held movement on jewel pickup')
+
+# Hard mode changes specific NPCs, even when preparation time is customised.
+from npc import NPC
+expected_profiles = {'athlete': (200, 1.8), 'it_expert': (225, 1.5),
+                     'photographer': (210, 1.8)}
+for role, (sight_range, cooldown) in expected_profiles.items():
+    observers = [NPC(role, role, 'hall', [(650, 800)], difficulty=mode)
+                 for mode in ('normal', 'hard')]
+    ordinary, alert = observers
+    visitor = Player(Stage(current_room='hall', difficulty='hard'))
+    for observer in observers:
+        observer.sprite.set_facing('right')
+    visitor.x, visitor.y = alert.x + 190, alert.y
+    assert not ordinary.can_see(visitor) and alert.can_see(visitor)
+    assert alert.sensitivity['sight_range'] == sight_range
+    assert alert.sensitivity['notice_cooldown'] == cooldown
+    # Wider peripheral vision, with a blind area behind the NPC.
+    visitor.x, visitor.y = alert.x + 5, alert.y + 100
+    assert not ordinary.can_see(visitor) and alert.can_see(visitor)
+    visitor.x, visitor.y = alert.x - 60, alert.y
+    assert not ordinary.can_see(visitor) and not alert.can_see(visitor)
+    visitor.x, visitor.y = alert.x + sight_range + 1, alert.y
+    assert not alert.can_see(visitor)
+    # Looking more carefully does not allow sight through shelves.
+    for observer in observers:
+        observer.move_to_room('service', [(250, 180)])
+        observer.sprite.set_facing('right')
+    visitor.x, visitor.y = ROOMS['service'].point(370, 180)
+    assert not clear_segment('service', (alert.x, alert.y), (visitor.x, visitor.y))
+    assert not ordinary.can_see(visitor) and not alert.can_see(visitor)
+    for observer in observers:
+        observer.brain.close()
+
+for role in ('owner', 'chef', 'planner'):
+    ordinary = game_settings.npc_sensitivity(role, 'normal')
+    assert ordinary == game_settings.npc_sensitivity(role, 'hard')
+
+# Observe the same real guard twice: hard notices again sooner, with no extra
+# points per observation and no automatic penalty for an innocent visitor.
+for mode, expected_suspicion in [('normal', 1), ('hard', 2)]:
+    st = Stage(current_room='security_lobby', difficulty=mode)
+    actor = Player(st)
+    guard = NPC('it_expert', 'guard', st.current_room, [(620, 340)], difficulty=mode)
+    guard.sprite.set_facing('left')
+    actor.x, actor.y = guard.x - 60, guard.y
+    assert st.notice(guard, actor) is not None and st.suspicion == 1
+    st.update(1.6)
+    st.notice(guard, actor)
+    assert st.suspicion == expected_suspicion
+    st.invulnerability_timer = 0
+    st.security_disabled = True
+    assert st.notice(guard, actor) is None  # Ordinary visitor, no hazard.
+    actor.held_item = 'jewel'
+    guard.sleeping = True
+    assert st.notice(guard, actor) is None
+    guard.sleeping = False
+    st.robbery_triggered = True
+    assert st.notice(guard, actor) is None
+    guard.brain.close()
+
+game_settings.select_difficulty('hard')
+game_settings.adjust_time(8)  # 180 seconds, but still hard NPCs.
+game_framework.change_mode(play_mode)
+assert play_mode.stage.preparation_remaining == 180 and play_mode.stage.difficulty == 'hard'
+for npc in play_mode.npcs:
+    assert npc.difficulty == 'hard'
+    assert npc.sensitivity['heightened'] == (npc.character in expected_profiles)
+before = play_mode.npcs[2].sensitivity.copy()
+game_settings.npc_sensitivity('it_expert', 'hard')['sight_range'] = 1
+assert play_mode.npcs[2].sensitivity == before  # Profiles cannot mutate each other.
+game_framework.change_mode(play_mode)
+assert play_mode.stage.difficulty == 'hard' and play_mode.npcs[2].sensitivity == before
+# The earlier doorway fix must still protect the player in hard mode.
+st, actor, expert = door_escape_setup(1 / 60)
+assert expert.sensitivity['heightened'] and st.capture_grace == 1
+actor.keys.clear()
+play_mode.update()
+assert game_framework.current_mode is play_mode
+game_settings.select_difficulty('normal')
+game_framework.change_mode(play_mode)
+assert all(not npc.sensitivity['heightened'] for npc in play_mode.npcs)
+assert play_mode.stage.capture_grace == 0
+print('PASS: hard NPC type sensitivity, distance/angle/cover, repeated noticing, no innocent/sleep/robbery penalties, custom time, retry/reset and doorway safety')

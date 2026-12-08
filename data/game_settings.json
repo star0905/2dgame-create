@@ -9,5 +9,48 @@
   },
   "min_preparation": 30,
   "max_preparation": 300,
-  "time_step": 15
+  "time_step": 15,
+  "difficulty_descriptions": {
+    "normal": "노멀: NPC가 기본 감지 범위와 반응 간격으로 행동합니다.",
+    "hard": "하드: 경계 NPC는 더 멀리 보고 더 자주 반응합니다."
+  },
+  "npc_sensitivity": {
+    "normal": {
+      "default": {
+        "sight_range": 165,
+        "fov_min_dot": 0.1,
+        "notice_cooldown": 2.5,
+        "heightened": false
+      },
+      "types": {}
+    },
+    "hard": {
+      "default": {
+        "sight_range": 165,
+        "fov_min_dot": 0.1,
+        "notice_cooldown": 2.5,
+        "heightened": false
+      },
+      "types": {
+        "athlete": {
+          "sight_range": 200,
+          "fov_min_dot": 0.0,
+          "notice_cooldown": 1.8,
+          "heightened": true
+        },
+        "it_expert": {
+          "sight_range": 225,
+          "fov_min_dot": 0.0,
+          "notice_cooldown": 1.5,
+          "heightened": true
+        },
+        "photographer": {
+          "sight_range": 210,
+          "fov_min_dot": 0.0,
+          "notice_cooldown": 1.8,
+          "heightened": true
+        }
+      }
+    }
+  }
 }

@@ -140,7 +140,7 @@ class Stage:
         value = hazard[1]
         self.suspicion = min(4, self.suspicion + value)
         self.warning_timer = 1.8
-        self.invulnerability_timer = 2.5
+        self.invulnerability_timer = npc.sensitivity['notice_cooldown']
         self.warning_message = f'{npc.display_name}에게 목격되었습니다!'
         return f'{npc.display_name}: 수상한 행동을 목격했습니다. (의심도 +{value})'
 

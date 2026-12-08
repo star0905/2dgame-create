@@ -153,6 +153,29 @@ for box in [v for k,v in BUTTONS.items() if k != 'close'] + [(x,430,x+56,478) fo
  cx,cy = (bounds[0]+bounds[2])/2, (bounds[1]+bounds[3])/2
  assert abs(cx-crop.width/2) <= 2 and abs(cy-crop.height/2) <= 2, (box,bounds,crop.size)
 print('PASS: SDL provides all 11172 Hangul syllables and UI symbols; keypad ink centred within 2 pixels')
+# Both mode descriptions and hard NPC labels must fit with the actual font.
+import game_settings, title_mode
+from ui import text_width
+for mode in ('normal', 'hard'):
+ game_settings.select_difficulty(mode)
+ title_mode.init()
+ assert text_width(game_settings.DESCRIPTIONS[mode],17) <= 553
+ title_mode.draw()
+ pixels = (ctypes.c_ubyte*(960*640*4))()
+ assert SDL_RenderReadPixels(renderer,None,SDL_PIXELFORMAT_ABGR8888,pixels,960*4) == 0
+ Image.frombytes('RGBA',(960,640),bytes(pixels)).save(out/('title_'+mode+'.png'))
+play_mode.finish()
+play_mode.init()
+play_mode.dialogue.pages = []
+for role in ('athlete', 'it_expert', 'photographer'):
+ actor = next(n for n in play_mode.npcs if n.character == role)
+ assert actor.difficulty == 'hard' and actor.sensitivity['heightened']
+ play_mode.stage.current_room = actor.room
+ play_mode.draw()
+ pixels = (ctypes.c_ubyte*(960*640*4))()
+ assert SDL_RenderReadPixels(renderer,None,SDL_PIXELFORMAT_ABGR8888,pixels,960*4) == 0
+ Image.frombytes('RGBA',(960,640),bytes(pixels)).save(out/('hard_'+role+'.png'))
+print('PASS: real SDL renders both difficulty descriptions and all three hard NPC types')
 play_mode.finish();p.close_canvas()
 print('PASS: real SDL rendered all 9 rooms: closed/open/urgent, plus spatial aftermath, robbery countdown and OGG playback')
 
