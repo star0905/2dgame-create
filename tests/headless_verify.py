@@ -1214,3 +1214,14 @@ for source, destination, key in (('banquet', 'kitchen', sdl.SDLK_a),
         for _ in range(15):
             walker.update(0.05)
         assert passage_stage.current_room == source
+# Every connection has an explicit renderable frame in the same coordinate space.
+game_framework.change_mode(play_mode)
+play_mode.dialogue.pages = []
+for name, room in ROOMS.items():
+    play_mode.stage.current_room = name
+    for door in room.doors:
+        left, bottom, right, top = door.opening_bounds(room)
+        px, py = room.point(*door.point)
+        assert left < px < right and bottom < py < top
+    play_mode.draw()
+print('PASS: full-width banquet/kitchen crossings at two frame rates, wall rejection, visible frames and non-overlapping captions')
