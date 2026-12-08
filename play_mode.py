@@ -27,8 +27,6 @@ from item import WorldItem, FixedProp, ITEM_LABELS
 from sprite import ASSETS, image_for
 from ui import text, text_width
 
-# Opening-event month/day inferred from ordinary records; entered manually.
-DEMO_SAFE_CODE = '1125'
 INTERACT_RANGE = 74
 interaction_choice = 0
 interaction_context = None
@@ -46,15 +44,15 @@ def init():
     global notice_text, notice_timer, investigation, dialogue, pursuit, surveillance
     global safe_feedback, hovered_safe_key, ambience, interaction_choice, interaction_context
     interaction_choice, interaction_context = 0, None
-    investigation = Investigation()
+    history.start_attempt()
+    investigation = Investigation(history.case)
     pursuit = Pursuit()
     surveillance = Surveillance()
     dialogue = Dialogue()
     dialogue.start(WELCOME)
     game_world.clear()
-    history.start_attempt()
     stage = Stage(preparation_remaining=float(game_settings.preparation_seconds),
-                  difficulty=game_settings.difficulty)
+                  difficulty=game_settings.difficulty, case=history.case)
     ambience = PhaseFeedback(stage)
     game_world.add_object(MansionMap(stage), 0)
     player = Player(stage)
@@ -395,7 +393,7 @@ def _apply_safe_action(action):
         if len(entered_code) < 4:
             safe_feedback = '네 자리를 모두 입력해 주세요.'
             return
-        if entered_code == DEMO_SAFE_CODE:
+        if entered_code == stage.safe_code:
             stage.finish_preparation()
             ambience.sync(stage)
             stage.safe_open = True

@@ -1,6 +1,7 @@
 """Count game overs only within the current attempt series/process."""
 from dataclasses import dataclass
 import math
+from case_scenario import CaseScenario
 
 
 def duration_text(seconds):
@@ -22,12 +23,17 @@ class RunHistory:
         self.reset()
 
     def reset(self):
+        case = getattr(self, 'case', None)
+        self.previous_code = case.code if case else getattr(self, 'previous_code', None)
+        self.case = None
         self.failures = 0
         self.total_seconds = 0.0
         self.active = False
         self.seconds = 0.0
 
     def start_attempt(self):
+        if self.case is None:
+            self.case = CaseScenario.new(self.previous_code)
         self.seconds = 0.0
         self.active = True
 

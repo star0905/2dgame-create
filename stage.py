@@ -1,6 +1,7 @@
 """Room/background + small amount of stage geometry and game flags."""
 from dataclasses import dataclass, field
 from rooms import ROOMS
+from case_scenario import CaseScenario
 
 DOOR_ESCAPE_GRACE = 1.0
 
@@ -15,6 +16,11 @@ class Stage:
     safe_open: bool = False
     robbery_triggered: bool = False
     jewel_taken: bool = False
+    jewel_witnessed: bool = False
+    jewel_witnesses: set = field(default_factory=set)
+    service_used: bool = False
+    camera_disabled_used: bool = False
+    case: CaseScenario = field(default_factory=CaseScenario)
     current_room: str = 'foyer'
     exit_attempted: bool = False
     warning_timer: float = 0.0
@@ -34,6 +40,10 @@ class Stage:
 
     def observe_npc(self, character):
         self.observed_npcs.add(character)
+
+    @property
+    def safe_code(self):
+        return self.case.code
 
     def observe_device(self, device):
         self.observed_devices.add(device)

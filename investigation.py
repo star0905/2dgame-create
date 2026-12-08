@@ -9,6 +9,7 @@ from pico2d import draw_rectangle
 from rooms import ROOMS
 from sprite import ASSETS, SpriteAnimator, image_for
 from ui import text
+from case_scenario import CaseScenario
 
 _CASE_DATA = load_json('case_content.json')
 CASE_FILES = _CASE_DATA['case_files']
@@ -27,9 +28,9 @@ RECORD_PLACEMENTS = _CASE_DATA['record_placements']
 
 
 class SceneRecord:
-    def __init__(self, record_id, point, display_point, interaction_surface=None):
+    def __init__(self, record_id, point, display_point, interaction_surface=None, records=None):
         self.record_id = record_id
-        self.room, self.label, self.lines = PUZZLE_RECORDS[record_id]
+        self.room, self.label, self.lines = (PUZZLE_RECORDS if records is None else records)[record_id]
         self.x, self.y = ROOMS[self.room].point(*point)
         self.display_x, self.display_y = ROOMS[self.room].point(*display_point)
         self.interaction_surface = (ROOMS[self.room].rect(interaction_surface)
@@ -63,14 +64,19 @@ class CaseFile:
 
 
 class Investigation:
-    def __init__(self):
+    def __init__(self, case=None):
+        self.case = case or CaseScenario()
+        self.puzzle_records = {
+            key: (room, label, tuple(line.format(**self.case.fields) for line in lines))
+            for key, (room, label, lines) in PUZZLE_RECORDS.items()
+        }
         self.files = [
             CaseFile(entry['room'], entry['point'])
             for entry in CASE_FILES
         ]
         self.documents = [
             SceneRecord(entry['record_id'], entry['point'], entry['display_point'],
-                        interaction_surface=entry.get('interaction_surface'))
+                        interaction_surface=entry.get('interaction_surface'), records=self.puzzle_records)
             for entry in RECORD_PLACEMENTS
         ]
         self.records = {}
@@ -89,7 +95,7 @@ class Investigation:
 
     def collect_record(self, record_id):
         """Reading never consumes a charge, an item slot or the paper itself."""
-        value = PUZZLE_RECORDS[record_id]
+        value = self.puzzle_records[record_id]
         self.records[record_id] = value
         return value
 

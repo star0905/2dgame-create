@@ -556,7 +556,7 @@ play_mode.stage.current_room = 'vault'
 safe = play_mode.props[0]
 play_mode.player.x, play_mode.player.y = safe.x, safe.y
 press(sdl.SDLK_e)
-for key in [*map(ord, '1125'), sdl.SDLK_RETURN]:
+for key in [*map(ord, play_mode.stage.safe_code), sdl.SDLK_RETURN]:
     play_mode._handle_safe_input(SimpleNamespace(type=lib.SDL_KEYDOWN, key=key))
 assert play_mode.stage.safe_open
 game_framework.change_mode(play_mode)
@@ -686,7 +686,7 @@ game_framework.change_mode(play_mode)
 play_mode.dialogue.pages = []
 assert not play_mode.pursuit.active and not any(n.pursuing for n in play_mode.npcs)
 play_mode.stage.current_room = 'vault'
-play_mode.entered_code = '1125'
+play_mode.entered_code = play_mode.stage.safe_code
 play_mode.input_code_mode = True
 play_mode._handle_safe_input(SimpleNamespace(type=lib.SDL_KEYDOWN, key=sdl.SDLK_RETURN))
 safe = play_mode.props[0]
@@ -992,7 +992,7 @@ month_lines = ' '.join(case.records['event_month'][2])
 day_lines = ' '.join(case.records['entry_day'][2])
 assert '저택 개관 행사 · 표식: 월계수' in month_lines and '저택 개관 행사 · 표식: 월계수' in day_lines
 code = re.search(r'(\d+)월', month_lines).group(1).zfill(2) + re.search(r'(\d+)일', day_lines).group(1).zfill(2)
-assert code == play_mode.DEMO_SAFE_CODE
+assert code == play_mode.stage.safe_code
 press(sdl.SDLK_e)
 assert play_mode.input_code_mode and not play_mode.dialogue.active
 for key in [*map(ord, '0000'), sdl.SDLK_RETURN]:
@@ -1101,6 +1101,8 @@ play_mode.update()
 assert remaining == play_mode.stage.preparation_remaining
 assert npc_positions == [(n.room, n.x, n.y) for n in play_mode.npcs]
 play_mode.draw()
+for _ in range(4): click_key('delete')
+for digit in play_mode.stage.safe_code: click_key(digit)
 click_key('confirm')
 assert play_mode.stage.safe_open and not play_mode.input_code_mode
 assert not play_mode.pursuit.active
@@ -1130,7 +1132,7 @@ click_key('close')
 assert not play_mode.input_code_mode and play_mode.entered_code == ''
 open_keypad()
 assert play_mode.entered_code == '' and not play_mode.safe_feedback
-for digit in '1125':
+for digit in play_mode.stage.safe_code:
     click_key(digit)
 press(sdl.SDLK_RETURN)
 assert play_mode.stage.safe_open and not play_mode.input_code_mode
@@ -1530,7 +1532,7 @@ game_framework.change_mode(play_mode)
 assert music.current == 'calm' and music.cache['calm'].starts == calm_starts + 1
 assert not play_mode.ambience.ended and play_mode.ambience.banner_remaining == 0
 # A manually finished preparation (safe-code success) uses the same presentation.
-play_mode.entered_code = '1125'
+play_mode.entered_code = play_mode.stage.safe_code
 play_mode._apply_safe_action('confirm')
 assert play_mode.ambience.ended and music.target == 'urgent'
 # Failed/missing audio hardware does not break the game or visual state.
@@ -2108,3 +2110,30 @@ game_framework.change_mode(play_mode)
 assert all(not npc.sensitivity['heightened'] for npc in play_mode.npcs)
 assert play_mode.stage.capture_grace == 0
 print('PASS: hard NPC type sensitivity, distance/angle/cover, repeated noticing, no innocent/sleep/robbery penalties, custom time, retry/reset and doorway safety')
+
+# New cases vary the code, while every retry keeps exactly the same documents.
+from case_scenario import CaseScenario
+from investigation import Investigation
+import re
+for scenario in (CaseScenario(1, 9), CaseScenario(12, 28), CaseScenario(11, 25)):
+    case = Investigation(scenario)
+    month = case.collect_record('event_month')[2]
+    day = case.collect_record('entry_day')[2]
+    code = (re.search(r'(\d+)월', ' '.join(month)).group(1).zfill(2) +
+            re.search(r'(\d+)일', ' '.join(day)).group(1).zfill(2))
+    assert code == Stage(case=scenario).safe_code
+    assert not any('{' in line for doc in case.documents for line in doc.lines)
+series = RunHistory()
+series.start_attempt()
+original = series.case
+series.finish_attempt(False)
+series.start_attempt()
+assert series.case is original
+series.finish_attempt(True)
+series.start_attempt()
+assert series.case.code != original.code
+last = series.case.code
+series.finish_attempt(False, abandoned=True)
+series.start_attempt()
+assert series.case.code != last
+
