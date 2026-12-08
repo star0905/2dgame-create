@@ -2,6 +2,8 @@
 from dataclasses import dataclass, field
 from rooms import ROOMS
 
+DOOR_ESCAPE_GRACE = 1.0
+
 
 @dataclass
 class Stage:
@@ -17,6 +19,7 @@ class Stage:
     exit_attempted: bool = False
     warning_timer: float = 0.0
     invulnerability_timer: float = 0.0
+    capture_grace: float = 0.0
     warning_message: str = ''
     preparation_remaining: float = 180.0
     difficulty: str = 'normal'
@@ -67,6 +70,7 @@ class Stage:
                 self.finish_preparation()
         self.warning_timer = max(0.0, self.warning_timer - dt)
         self.invulnerability_timer = max(0.0, self.invulnerability_timer - dt)
+        self.capture_grace = max(0.0, self.capture_grace - dt)
 
     @property
     def room(self):
@@ -96,6 +100,8 @@ class Stage:
                     return False
                 self.current_room = door.target
                 player.x, player.y = self.room.point(*door.arrival)
+                if self.robbery_triggered:
+                    self.capture_grace = DOOR_ESCAPE_GRACE
                 return True
         return False
 
