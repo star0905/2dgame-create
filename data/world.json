@@ -305,5 +305,22 @@
       ],
       "label": "서랍"
     }
-  ]
+  ],
+  "photographer_inspection": {
+    "duration": 45,
+    "points": {
+      "hall": [
+        920,
+        790
+      ],
+      "security_lobby": [
+        710,
+        170
+      ],
+      "service": [
+        650,
+        210
+      ]
+    }
+  }
 }

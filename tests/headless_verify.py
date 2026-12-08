@@ -1,6 +1,7 @@
 """No external window or pico2d needed. Run from project root."""
 from pathlib import Path
 import sys
+from math import hypot
 import types
 from PIL import Image
 
@@ -460,17 +461,42 @@ for room_name, (_, point, _) in EVIDENCE.items():
     press(ord('h'))
     assert case.active and case.charges == 0
     press(ord('h'))
-# Photographer checks equipment instead of taking pictures in another room.
+# Photographer needs an actually observed surveillance camera before a request.
 game_framework.change_mode(play_mode)
 play_mode.dialogue.pages = []
 photographer = play_mode.npcs[4]
 play_mode.stage.current_room = photographer.room
 play_mode.player.x, play_mode.player.y = photographer.x, photographer.y
 press(sdl.SDLK_e)
-assert photographer.room == 'study' and play_mode.stage.photographer_busy
-assert play_mode.dialogue.active
-assert any('장비' in ' '.join(lines) for _, lines in play_mode.dialogue.pages)
+assert not play_mode.stage.photographer_busy and photographer.room == 'banquet'
+assert all('초점' not in ' '.join(lines) for _, lines in play_mode.dialogue.pages)
 play_mode.dialogue.pages = []
+# Seeing only the security console is insufficient; a real camera must be seen.
+play_mode.stage.observe_device('camera')
+play_mode._interact_npc(photographer)
+assert not play_mode.stage.photographer_busy
+play_mode.dialogue.pages = []
+play_mode.stage.current_room = 'hall'
+play_mode._observe_current_room()
+assert 'hall' in play_mode.stage.observed_cameras
+play_mode.stage.current_room = photographer.room
+start = photographer.room, photographer.x, photographer.y
+play_mode._interact_npc(photographer)
+assert play_mode.stage.photographer_busy and play_mode.stage.photographer_remaining == 45
+assert (photographer.room, photographer.x, photographer.y) == start
+assert photographer.patrol == [('hall', (920, 790), 45.0)]
+assert play_mode.dialogue.active
+assert any('초점' in ' '.join(lines) for _, lines in play_mode.dialogue.pages)
+# A repeated conversation must not refresh the preparation effect.
+play_mode.stage.photographer_remaining = 30
+play_mode._interact_npc(photographer)
+assert play_mode.stage.photographer_remaining == 30
+play_mode.dialogue.pages = []
+for _ in range(600):
+    photographer.update(.05)
+assert photographer.room == 'hall'
+goal = ROOMS['hall'].point(920, 790)
+assert hypot(photographer.x - goal[0], photographer.y - goal[1]) < 5
 # The table itself blocks, the new south/north approach lanes stay open.
 play_mode.stage.current_room = 'banquet'
 for point in ((770, 220), (770, 427), (585, 298), (992, 298)):
@@ -566,6 +592,7 @@ def ready_robbery():
     play_mode.stage.athlete_unavailable = True
     play_mode.stage.security_disabled = True
     photographer = play_mode.npcs[4]
+    play_mode.stage.observe_camera('hall')
     play_mode._interact_npc(photographer)
     play_mode.dialogue.pages = []
     play_mode.player.pickup('knife')
@@ -815,6 +842,7 @@ assert play_mode.surveillance.disabled_remaining == 0
 # Photographer returns to their normal route after the diversion expires.
 game_framework.change_mode(play_mode)
 play_mode.dialogue.pages = []
+play_mode.stage.observe_camera('hall')
 play_mode._interact_npc(play_mode.npcs[4])
 assert play_mode.stage.photographer_busy
 play_mode.dialogue.pages = []
@@ -1753,7 +1781,7 @@ st.current_room = 'foyer'
 assert '선수: 수면 중' in status_text()  # Learned existence persists across rooms.
 st.current_room = 'banquet'
 banquet_text = status_text()
-assert 'photographer' in st.observed_npcs and '장비 점검 25초' in banquet_text
+assert 'photographer' in st.observed_npcs and '카메라 점검 25초' in banquet_text
 assert '금고 경보:' not in banquet_text
 st.current_room = 'vault'
 vault_text = status_text()

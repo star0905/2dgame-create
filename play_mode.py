@@ -136,8 +136,9 @@ def _observe_current_room():
                 stage.observe_device('alarm')
             elif prop.name == 'camera_console':
                 stage.observe_device('camera')
-    if any(c.room == stage.current_room for c in surveillance.cameras):
-        stage.observe_device('camera')
+    for camera in surveillance.cameras:
+        if camera.room == stage.current_room:
+            stage.observe_camera(camera.room)
 
 
 def _known_status_entries():
@@ -148,7 +149,7 @@ def _known_status_entries():
         state = '경보 발생' if stage.alarm_active else ('점검 중' if stage.security_disabled else '작동 중')
         entries.append('금고 경보: ' + state)
     if 'photographer' in stage.observed_npcs:
-        state = f'장비 점검 {stage.photographer_remaining:.0f}초' if stage.photographer_busy else '촬영 중'
+        state = f'카메라 점검 {stage.photographer_remaining:.0f}초' if stage.photographer_busy else '촬영 중'
         entries.append('사진작가: ' + state)
     return entries
 
@@ -236,14 +237,22 @@ def _interact_npc(npc):
         stage.security_disabled = True
         _speak(SECURITY)
     elif npc.character == 'photographer':
+        if stage.photographer_busy:
+            _speak(scene('PHOTOGRAPHER_BUSY'))
+            return
+        camera = next((c for c in surveillance.cameras
+                       if c.room in stage.observed_cameras), None)
+        if camera is None:
+            _speak(scene('PHOTOGRAPHER_GREETING'))
+            return
+        inspection = _WORLD_DATA['photographer_inspection']
         stage.photographer_busy = True
-        stage.photographer_remaining = 45.0
-        npc.set_patrol([])
-        npc.move_to_room('study', [(156, 739), (158, 758)])
+        stage.photographer_remaining = float(inspection['duration'])
+        # Use the existing door/path-finding patrol instead of teleporting to a room.
+        npc.set_patrol([(camera.room, tuple(inspection['points'][camera.room]),
+                         float(inspection['duration']))])
         npc.working = True
-        _speak((('주인공', '아까부터 카메라가 이상해 보이는데, 확인해 보는 게 어때?'),
-                ('정수빈 (사진작가)', '초점이 자꾸 어긋나네. 서재에서 45초 정도 장비를 살펴볼게.'),
-                ('상황', '정수빈은 촬영을 멈추고 서재로 향했다.')))
+        _speak(scene('PHOTOGRAPHER_REQUEST', room=ROOMS[camera.room].label))
     elif npc.character == 'planner':
         _speak((('한지우 (파티 총무)', '개관 행사 때는 손님이 정말 많았지. 그때 준비하던 기록도 아직 여기저기 남아 있을 거야.'),))
     elif npc.character == 'chef':
@@ -532,7 +541,7 @@ def update():
     if photographer_was_busy and not stage.photographer_busy and not pursuit.active:
         _resume_photographer()
         if 'photographer' in stage.observed_npcs:
-            _say('사진작가가 장비 점검을 마치고 연회장으로 돌아옵니다.', 6)
+            _say(scene('PHOTOGRAPHER_RETURN')[0][1], 6)
     if was_preparing and not stage.can_prepare:
         _say('준비 시간이 끝났습니다. 이제 남은 상황에서 행동해야 합니다.', 10)
     room_before = stage.current_room
