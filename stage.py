@@ -90,6 +90,9 @@ class Stage:
         return not (self.safe_open or self.security_disabled)
 
     def hazard_of(self, player):
+        # Once the threat starts, capture replaces stealth suspicion.
+        if self.robbery_triggered:
+            return None
         # A visitor is not suspicious just for being visible.
         if player.held_item == 'jewel':
             return ('stolen_jewel_visible', 2)
@@ -105,6 +108,11 @@ class Stage:
         if self.invulnerability_timer > 0:
             return None
         if self.photographer_busy and npc.character == 'photographer':
+            return None
+        # Approaching the owner with the knife is the route's E interaction;
+        # the target must not penalise the player before they can trigger it.
+        if (npc.character == 'owner' and self.current_room == 'vault' and
+                player.held_item == 'knife'):
             return None
         hazard = self.hazard_of(player)
         if hazard is None or not npc.can_see(player):
