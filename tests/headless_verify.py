@@ -359,7 +359,7 @@ for first_index, second_index in ((2, 1), (1, 2)):
     play_mode.stage.current_room = guard.room
     actor.x, actor.y = guard.x, guard.y
     press(sdl.SDLK_e)
-    assert guard.sleeping and guard.visible and not guard.working
+    assert guard.sleeping and not guard.visible and not guard.working
     assert play_mode.stage.athlete_unavailable and actor.held_item is None
     assert not guard.can_see(actor)
     guard.draw()
@@ -1621,3 +1621,23 @@ press(sdl.SDLK_e)
 assert play_mode.dialogue.active
 assert any('박준혁' in speaker for speaker, _ in play_mode.dialogue.pages)
 print('PASS: unseen athlete has observation-only evidence; testimony unlocks after a real encounter')
+
+# Sleeping removes the actual actor, its labels, interactions and witnessing.
+game_framework.change_mode(play_mode)
+play_mode.dialogue.pages = []
+athlete = play_mode.npcs[1]
+play_mode.stage.current_room = athlete.room
+actor = play_mode.player
+actor.x, actor.y = athlete.x, athlete.y
+actor.held_item = 'sleeping_coffee'
+press(sdl.SDLK_e)
+assert athlete.sleeping and not athlete.visible and not athlete.working
+assert athlete not in play_mode._interaction_candidates()
+assert not athlete.can_see(actor)
+count = len(athlete.sprite.image.drawn)
+athlete.draw()
+assert len(athlete.sprite.image.drawn) == count
+play_mode.stage.robbery_outcome()
+play_mode.pursuit.start(play_mode.stage, play_mode.npcs)
+assert athlete not in play_mode.pursuit.pursuers
+

@@ -63,7 +63,7 @@ class NPC:
         self.brain.reset()
 
     def can_see(self, player):
-        if not self.working:
+        if not self.visible or not self.working:
             return False
         dx, dy = player.x - self.x, player.y - self.y
         dist = hypot(dx, dy)
@@ -77,6 +77,8 @@ class NPC:
         return dx * vec[0] + dy * vec[1] >= 0.1
 
     def draw(self):
+        if not self.visible:
+            return
         self.sprite.draw(self.x, self.y, 52, 74)
         name = self.display_name + (' · 추적 중!' if self.pursuing else (' · 수면 중 Zzz' if self.sleeping else ''))
         text(int(self.x - 52), int(self.y + 86), name, 14, (253, 249, 239))

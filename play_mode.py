@@ -212,6 +212,7 @@ def _interact_npc(npc):
         elif player.held_item == 'sleeping_coffee':
             player.drop()
             npc.sleeping = True
+            npc.visible = False
             npc.working = False
             stage.athlete_unavailable = True
             _speak(ATHLETE_SLEEP)
