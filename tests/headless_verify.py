@@ -162,6 +162,7 @@ play_mode.init()
 play_mode.dialogue.pages = []
 play_mode.stage.current_room = 'banquet'
 npc = play_mode.npcs[0]
+npc.room = 'banquet'  # Controlled fixture for facing-priority comparison.
 coffee = play_mode.items[2]
 play_mode.player.x, play_mode.player.y = 450, 375
 npc.x, npc.y = 450, 318

@@ -35,7 +35,7 @@ def init():
     game_world.add_object(MansionMap(stage), 0)
     player = Player(stage)
     npcs = [
-        NPC('owner', '김재현 (부자)', 'banquet', [(547, 200), (549, 212)], 24),
+        NPC('owner', '김재현 (부자)', 'vault', [(1330, 805), (1350, 805)], 24),
         NPC('athlete', '박준혁 (태권도 선수)', 'hall', [(752, 870), (764, 881)], 32),
         NPC('it_expert', '이도현 (보안 전문가)', 'study', [(350, 790), (359, 817)], 30),
         NPC('chef', '서유진 (요리사)', 'kitchen', [(1360, 244), (1391, 251)], 30),
