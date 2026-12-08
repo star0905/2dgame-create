@@ -45,7 +45,33 @@ for state in ('closed', 'open', 'urgent'):
   im=Image.frombytes('RGBA',(960,640),bytes(pixels))
   assert im.getbbox()
   im.save(out/(name+'_'+state+'.png'))
+# Render the spatial aftermath in every room with reconstructed footprints.
+from aftermath import TRACES
+for name, (_, point, _) in TRACES.items():
+ play_mode.stage.current_room = name
+ case = play_mode.investigation
+ case.active = True
+ case.x, case.y = ROOMS[name].point(*point)
+ case.inspect(name)
+ play_mode.draw()
+ pixels = (ctypes.c_ubyte*(960*640*4))()
+ assert SDL_RenderReadPixels(renderer,None,SDL_PIXELFORMAT_ABGR8888,pixels,960*4) == 0
+ Image.frombytes('RGBA',(960,640),bytes(pixels)).save(out/(name+'_aftermath.png'))
+case.active = False
+# Render the actual unprepared robbery countdown and live status bar.
+play_mode.finish()
+play_mode.init()
+play_mode.dialogue.pages = []
+play_mode.stage.current_room = 'vault'
+play_mode.stage.finish_preparation()
+play_mode.stage.robbery_outcome()
+play_mode.pursuit.start(play_mode.stage, play_mode.npcs)
+play_mode.ambience.sync(play_mode.stage)
+play_mode.draw()
+pixels = (ctypes.c_ubyte*(960*640*4))()
+assert SDL_RenderReadPixels(renderer,None,SDL_PIXELFORMAT_ABGR8888,pixels,960*4) == 0
+Image.frombytes('RGBA',(960,640),bytes(pixels)).save(out/'robbery_countdown.png')
 play_mode.finish();p.close_canvas()
-print('PASS: real SDL rendered all 9 rooms: closed/open/urgent, with calm and urgent OGG playback')
+print('PASS: real SDL rendered all 9 rooms: closed/open/urgent, plus spatial aftermath, robbery countdown and OGG playback')
 
 frames.cleanup()

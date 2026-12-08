@@ -415,8 +415,10 @@ def handle_events():
                     player.keys.clear()
                 elif event.key == SDLK_e:
                     response = investigation.inspect(stage.current_room)
+                    if investigation.service_hint_found:
+                        stage.discover_service()
                     _say(response, 8)
-                    if stage.current_room == 'hall' and response.startswith('흔적을 수첩'):
+                    if stage.current_room == 'hall' and investigation.last_inspected_kind == 'evidence' and response.startswith('흔적을 수첩'):
                         _speak(ATHLETE_TESTIMONY)
             continue
         if input_code_mode:

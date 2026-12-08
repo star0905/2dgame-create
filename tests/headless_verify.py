@@ -1499,3 +1499,36 @@ for item_name, approaches in item_approaches.items():
         assert actor.held_item == item_name
 print('PASS: tools readable from every reachable furniture side, Tab disambiguation and physical dropped-item pickup')
 
+# Spatial hints follow real walkable routes and unlock a hidden door through observation.
+from aftermath import TRACES, reconstructed_path
+for room_name, (_, point, _) in TRACES.items():
+    room = ROOMS[room_name]
+    assert walkable(room_name, *room.point(*point)), (room_name, point)
+    route = reconstructed_path(room_name)
+    assert len(route) > 1, room_name
+    for a, b in zip(route, route[1:]):
+        assert clear_segment(room_name, a, b), room_name
+    case = Investigation()
+    case.x, case.y = room.point(*point)
+    case.inspect(room_name)
+    assert room_name in case.trace_notes
+    case.draw_scene(room_name)
+game_framework.change_mode(play_mode)
+play_mode.dialogue.pages = []
+st, case = play_mode.stage, play_mode.investigation
+st.current_room = 'kitchen'
+case.charges = 1
+play_mode.player.x, play_mode.player.y = ROOMS['kitchen'].point(1300,185)
+press(ord('h'))
+assert case.active and case.charges == 0
+case.x, case.y = ROOMS['kitchen'].point(*TRACES['kitchen'][1])
+press(sdl.SDLK_e)
+assert st.service_discovered and case.service_hint_found
+assert 'kitchen' in case.trace_notes
+# Ordinary evidence and extra traces remain separate, allowing new deductions.
+for room_name, (_, point, _) in EVIDENCE.items():
+    case.x, case.y = ROOMS[room_name].point(*point)
+    case.inspect(room_name)
+assert sum(entry[0] == '재구성 추론' for entry in case.notebook_entries()) == 2
+assert case.charges == 0
+print('PASS: walkable aftermath traces/footprints, H-based staff-route discovery, separate notes and cross-room deductions')
