@@ -49,7 +49,7 @@ def init():
     props = [
         FixedProp('safe', 'vault', *ROOMS['vault'].point(1231, 734), '금고'),
         FixedProp('alarm', 'vault', *ROOMS['vault'].point(1419, 764), '경보 장치'),
-        FixedProp('cake', 'banquet', *ROOMS['banquet'].point(919, 378), '케이크'),
+        FixedProp('cake', 'banquet', *ROOMS['banquet'].point(910, 300), '케이크'),
     ]
     for obj in npcs + [player]:
         game_world.add_object(obj, 1)

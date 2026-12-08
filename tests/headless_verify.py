@@ -206,7 +206,7 @@ print('PASS: withdrawal ending, retry, and jewel exit')
 
 # Distinguish walkable floor near furniture from the solid footprints.
 for room_name, walkable, solid in (
-    ('banquet', ((765, 289), (615, 405)), ((765, 330), (765, 402))),
+    ('banquet', ((765, 225), (615, 405)), ((765, 316), (765, 373))),
     ('vault', ((1402, 843), (1368, 740)), ((1402, 887), (1445, 882), (1406, 737))),
     ('kitchen', ((1180, 402), (1265, 293)), ((1178, 449), (1265, 337))),
     ('study', ((214, 735), (289, 735)), ((250, 737), (250, 788))),
@@ -404,3 +404,8 @@ play_mode.handle_events()
 assert play_mode.player.held_item == 'coffee'
 assert play_mode.dialogue.active
 print('PASS: greeting, paused dialogue, expert script and coffee refill')
+# The table itself blocks, the new south/north approach lanes stay open.
+play_mode.stage.current_room = 'banquet'
+for point in ((770, 220), (770, 427), (585, 298), (992, 298)):
+    assert play_mode.stage.can_move(*ROOMS['banquet'].point(*point)), point
+print('PASS: study expert, surface pickup points, three clues and dining lanes')
