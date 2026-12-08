@@ -229,6 +229,9 @@ game_framework.change_mode(play_mode)
 play_mode.dialogue.pages = []
 play_mode.stage.current_room = 'vault'
 guard = play_mode.npcs[2]
+# A controlled observer in the restricted room tests the cooldown independently
+# of the expert's production placement in the study.
+guard.move_to_room('vault', [(1174, 760)])
 assert play_mode.stage.can_move(guard.x, guard.y)
 play_mode.player.x, play_mode.player.y = guard.x, guard.y - 40
 visible_to_guard = True
@@ -411,6 +414,10 @@ print('PASS: greeting, paused dialogue, expert script and coffee refill')
 # Surface items have accessible pickup spots distinct from their display spots.
 game_framework.change_mode(play_mode)
 play_mode.dialogue.pages = []
+expert = play_mode.npcs[2]
+assert expert.room == 'study'
+play_mode.stage.current_room = 'study'
+assert all(play_mode.stage.can_move(*point) for point in expert.path)
 for index in (0, 1, 3):
     obj = play_mode.items[index]
     play_mode.stage.current_room = obj.room
