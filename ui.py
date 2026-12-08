@@ -1,12 +1,14 @@
-"""Text helper; no font files are redistributed."""
+"""Shared UTF-8 text, measurement and alignment using a bundled Korean font."""
 from functools import lru_cache
 from math import ceil
 from pathlib import Path
+from unicodedata import normalize
 from PIL import ImageFont
 from pico2d import load_font
 
 _cache = {}
 _CANDIDATES = [
+    str(Path(__file__).resolve().parent / "assets/fonts/CrimeGameUI.otf"),
     r'C:\Windows\Fonts\malgun.ttf',
     r'C:\Windows\Fonts\gulim.ttc',
     '/usr/share/fonts/truetype/nanum/NanumGothic.ttf',
@@ -35,7 +37,7 @@ def _measurement_font(size):
 
 def text_width(string, size=18):
     """Measure with the same font file and pixel size used by pico2d."""
-    return ceil(_measurement_font(size).getlength(str(string)))
+    return ceil(_measurement_font(size).getlength(normalize("NFC", str(string))))
 
 
 def text(x, y, string, size=18, color=(255, 255, 255)):
