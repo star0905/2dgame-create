@@ -233,6 +233,7 @@ play_mode.stage.current_room = 'vault'
 guard = play_mode.npcs[2]
 # A controlled observer in the restricted room tests the cooldown independently
 # of the expert's production placement in the study.
+guard.set_patrol([])
 guard.move_to_room('vault', [(1174, 760)])
 assert play_mode.stage.can_move(guard.x, guard.y)
 play_mode.player.x, play_mode.player.y = guard.x, guard.y - 40
@@ -420,8 +421,8 @@ print('PASS: greeting, paused dialogue, expert script and coffee refill')
 game_framework.change_mode(play_mode)
 play_mode.dialogue.pages = []
 expert = play_mode.npcs[2]
-assert expert.room == 'study'
-play_mode.stage.current_room = 'study'
+assert expert.room == 'security_room'
+play_mode.stage.current_room = expert.room
 assert all(play_mode.stage.can_move(*point) for point in expert.path)
 for index in (0, 1, 2):
     obj = play_mode.items[index]
@@ -470,7 +471,7 @@ play_mode.dialogue.pages = []
 play_mode.stage.current_room = 'banquet'
 for point in ((770, 220), (770, 427), (585, 298), (992, 298)):
     assert play_mode.stage.can_move(*ROOMS['banquet'].point(*point)), point
-print('PASS: study expert, surface pickup points, six room clues, charge/revisit rules, equipment dialogue and dining lanes')
+print('PASS: distributed expert, surface pickups, all-room clues and equipment dialogue')
 
 assert not any(obj.room == 'foyer' for obj in play_mode.items)
 print('PASS: no loose item bottles in the foyer')
@@ -680,3 +681,33 @@ for room_name, room in ROOMS.items():
             endpoint = ox - other.direction[0] * 20, oy - other.direction[1] * 20
             assert path_to(room_name, approach, endpoint), (room_name, door.label, other.label)
 
+# All scheduled NPCs actually reach their rooms, pause, and remain on walkable floor.
+game_framework.change_mode(play_mode)
+play_mode.dialogue.pages = []
+for npc in play_mode.npcs[1:]:
+    visited, paused = {npc.room}, False
+    for _ in range(1800):
+        before = npc.room, npc.x, npc.y
+        npc.update(0.05)
+        visited.add(npc.room)
+        paused |= npc.patrol_wait > 0
+        assert walkable(npc.room, npc.x, npc.y), (npc.character, npc.room, npc.x, npc.y)
+        if before[0] == npc.room:
+            assert clear_segment(npc.room, before[1:], (npc.x, npc.y))
+    assert {stop[0] for stop in npc.patrol} <= visited, (npc.character, visited)
+    assert paused, npc.character
+
+# Photographer returns to their normal route after the diversion expires.
+game_framework.change_mode(play_mode)
+play_mode.dialogue.pages = []
+play_mode._interact_npc(play_mode.npcs[4])
+assert play_mode.stage.photographer_busy
+play_mode.dialogue.pages = []
+play_mode.stage.photographer_remaining = 0.1
+game_framework.frame_time = 0.2
+play_mode.update()
+assert not play_mode.stage.photographer_busy
+assert play_mode.npcs[4].patrol and play_mode.npcs[4].patrol[0][0] == 'banquet'
+for name in ROOMS:
+    play_mode.stage.current_room = name
+    play_mode.draw()

@@ -9,6 +9,7 @@ class Stage:
     security_disabled: bool = False
     athlete_unavailable: bool = False
     photographer_busy: bool = False
+    photographer_remaining: float = 0.0
     safe_open: bool = False
     robbery_triggered: bool = False
     jewel_taken: bool = False
@@ -29,6 +30,10 @@ class Stage:
         self.preparation_finished = True
 
     def update(self, dt):
+        if self.photographer_remaining > 0:
+            self.photographer_remaining = max(0.0, self.photographer_remaining - dt)
+            if self.photographer_remaining == 0:
+                self.photographer_busy = False
         if self.can_prepare:
             self.preparation_remaining = max(0.0, self.preparation_remaining - max(0.0, dt))
             if self.preparation_remaining == 0:

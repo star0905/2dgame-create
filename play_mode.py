@@ -38,12 +38,17 @@ def init():
     player = Player(stage)
     npcs = [
         NPC('owner', '김재현 (부자)', 'vault', [(1330, 805), (1350, 805)], 24),
-        NPC('athlete', '박준혁 (태권도 선수)', 'hall', [(752, 870), (764, 881)], 32),
-        NPC('it_expert', '이도현 (보안 전문가)', 'study', [(350, 790), (359, 817)], 30),
-        NPC('chef', '서유진 (요리사)', 'kitchen', [(1360, 244), (1391, 251)], 30),
-        NPC('photographer', '정수빈 (사진작가)', 'banquet', [(907, 195), (912, 211)], 28),
-        NPC('planner', '한지우 (파티 총무)', 'study', [(348, 718), (359, 743)], 26),
+        NPC('athlete', '박준혁 (태권도 선수)', 'hall', [(752, 870)], 82),
+        NPC('it_expert', '이도현 (보안 전문가)', 'security_room', [(720, 220)], 68),
+        NPC('chef', '서유진 (요리사)', 'kitchen', [(1360, 244)], 66),
+        NPC('photographer', '정수빈 (사진작가)', 'banquet', [(907, 210)], 63),
+        NPC('planner', '한지우 (파티 총무)', 'banquet', [(585, 220)], 72),
     ]
+    npcs[1].set_patrol([('hall', (750, 870), 3), ('foyer', (233, 330), 4)])
+    npcs[2].set_patrol([('security_room', (720, 220), 4), ('security_lobby', (620, 340), 4)])
+    npcs[3].set_patrol([('kitchen', (1360, 250), 4), ('banquet', (994, 270), 3)])
+    _resume_photographer()
+    npcs[5].set_patrol([('banquet', (585, 220), 4), ('study', (350, 820), 5)])
     items = [
         WorldItem('knife', 'kitchen', *ROOMS['kitchen'].point(1260, 372),
                   display_position=ROOMS['kitchen'].point(1260, 313)),
@@ -143,10 +148,12 @@ def _interact_npc(npc):
         _speak(SECURITY)
     elif npc.character == 'photographer':
         stage.photographer_busy = True
+        stage.photographer_remaining = 45.0
+        npc.set_patrol([])
         npc.move_to_room('study', [(156, 739), (158, 758)])
         npc.working = True
         _speak((('주인공', '아까부터 카메라가 이상해 보이는데, 확인해 보는 게 어때?'),
-                ('정수빈 (사진작가)', '초점이 자꾸 어긋나네. 서재에서 장비를 좀 살펴볼게.'),
+                ('정수빈 (사진작가)', '초점이 자꾸 어긋나네. 서재에서 45초 정도 장비를 살펴볼게.'),
                 ('상황', '정수빈은 촬영을 멈추고 서재로 향했다.')))
     elif npc.character == 'planner':
         _say('한지우: 저택 완공을 기념한 날짜는 11월 25일이야. 금고 번호도 그날에 맞췄다고 하더라.')
@@ -187,7 +194,7 @@ def _interact_prop(prop):
             player.keys.clear()
             _say('금고 비밀번호 4자리를 입력하고 Enter를 누르세요. 단서는 저택 안에 있습니다.')
     elif prop.name == 'alarm':
-        _say('전자 보안 장치: 서재의 보안 전문가에게 시스템에 대해 물어보자.')
+        _say('전자 보안 장치: 보안실과 경비 구역을 오가는 전문가에게 물어보자.')
     elif prop.name == 'cake':
         _say('생일 케이크가 준비되어 있다. 손님들이 거실에 모이는 시기를 알 수 있다.')
 
@@ -227,10 +234,15 @@ def interact():
         _interact_prop(target)
 
 
+def _resume_photographer():
+    npcs[4].set_patrol([('banquet', (910, 215), 4), ('banquet', (600, 400), 3),
+                        ('banquet', (910, 400), 4)])
+
+
 def _jewel_acquired():
     if pursuit.start(stage, npcs):
         player.keys.clear()
-        _say('보석을 가져가자 서재에서 다급한 발소리가 들립니다! 현관으로 탈출하세요.', 10)
+        _say('보석을 가져가자 저택 곳곳에서 다급한 발소리가 들립니다! 현관으로 탈출하세요.', 10)
     else:
         _say('보석 획득! 현관을 거쳐 저택 밖으로 나가세요.', 9)
 
@@ -344,7 +356,11 @@ def update():
         investigation.x, investigation.y = x, y
         return
     was_preparing = stage.can_prepare
+    photographer_was_busy = stage.photographer_busy
     stage.update(dt)
+    if photographer_was_busy and not stage.photographer_busy and not pursuit.active:
+        _resume_photographer()
+        _say('사진작가가 장비 점검을 마치고 연회장으로 돌아옵니다.', 6)
     if was_preparing and not stage.can_prepare:
         _say('준비 시간이 끝났습니다. 확보한 도구로 협박하거나 금고 암호를 입력하세요.', 10)
     room_before = stage.current_room
