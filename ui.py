@@ -1,5 +1,8 @@
 """Text helper; no font files are redistributed."""
+from functools import lru_cache
+from math import ceil
 from pathlib import Path
+from PIL import ImageFont
 from pico2d import load_font
 
 _cache = {}
@@ -11,13 +14,28 @@ _CANDIDATES = [
 ]
 
 
+@lru_cache(None)
+def _font_path():
+    path = next((p for p in _CANDIDATES if Path(p).exists()), None)
+    if path is None:
+        raise RuntimeError('한글 글꼴을 찾지 못했습니다. ui.py의 _CANDIDATES를 수정하세요.')
+    return path
+
+
 def font(size=18):
     if size not in _cache:
-        path = next((p for p in _CANDIDATES if Path(p).exists()), None)
-        if path is None:
-            raise RuntimeError('한글 글꼴을 찾지 못했습니다. ui.py의 _CANDIDATES를 수정하세요.')
-        _cache[size] = load_font(path, size)
+        _cache[size] = load_font(_font_path(), size)
     return _cache[size]
+
+
+@lru_cache(maxsize=32)
+def _measurement_font(size):
+    return ImageFont.truetype(_font_path(), size)
+
+
+def text_width(string, size=18):
+    """Measure with the same font file and pixel size used by pico2d."""
+    return ceil(_measurement_font(size).getlength(str(string)))
 
 
 def text(x, y, string, size=18, color=(255, 255, 255)):

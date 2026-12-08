@@ -1259,6 +1259,34 @@ for name, room in ROOMS.items():
     play_mode.draw()
 print('PASS: full-width banquet/kitchen crossings at two frame rates, wall rejection, visible frames and non-overlapping captions')
 
+# Door captions use the measured glyph width with balanced, small margins.
+from ui import text_width
+original_rectangle, original_text = play_mode.draw_rectangle, play_mode.text
+try:
+    for source in ('hall', 'banquet'):
+        game_framework.change_mode(play_mode)
+        play_mode.stage.current_room = source
+        captions, rectangles = [], []
+        play_mode.text = lambda *args: captions.append(args)
+        play_mode.draw_rectangle = lambda *args, **kwargs: rectangles.append(args)
+        play_mode.draw()
+        boxes = [r for r in rectangles if r[4:8] == (31, 24, 23, 245)]
+        assert len(boxes) == len(ROOMS[source].doors)
+        for box, door in zip(boxes, ROOMS[source].doors):
+            if door.target == 'security_lobby':
+                label = '경비 구역 · 출입 제한'
+            else:
+                label = door.label
+            rendered = next(c for c in captions if c[2] == label)
+            width = text_width(label, 15)
+            assert box[2] - box[0] == width + 16
+            assert 7 <= rendered[0] - box[0] <= 9
+            assert 7 <= box[2] - (rendered[0] + width) <= 9
+            assert 20 <= box[0] < box[2] <= 940
+finally:
+    play_mode.draw_rectangle, play_mode.text = original_rectangle, original_text
+print('PASS: compact door captions with measured text width and balanced padding')
+
 # Native passages are left exactly as painted; no open-door textures are drawn.
 from door_art import door_manifest
 from sprite import ASSETS, image_for

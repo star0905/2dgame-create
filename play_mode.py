@@ -25,7 +25,7 @@ from player import Player, MOVE
 from npc import NPC
 from item import WorldItem, FixedProp, ITEM_LABELS
 from sprite import ASSETS, image_for
-from ui import text
+from ui import text, text_width
 
 # Opening-event month/day inferred from ordinary records; entered manually.
 DEMO_SAFE_CODE = '1125'
@@ -595,15 +595,17 @@ def draw():
     for door in stage.room.doors:
         x, y = door.caption_position(stage.room)
         restricted = door.target in ('vault', 'security_lobby', 'security_room') and stage.vault_restricted
-        label = ROOMS[door.target].label + ' · 출입 제한' if restricted else door.label
+        destination = '경비 구역' if door.target == 'security_lobby' else ROOMS.get(door.target, stage.room).label
+        label = destination + ' · 출입 제한' if restricted else door.label
         if door.target == 'service':
             label = '사용인 복도' if stage.service_discovered else ('작업용 문' if stage.current_room == 'kitchen' else '보조문')
         label_color = (255, 169, 151) if restricted else (251, 223, 153)
-        width = 39 + 13 * len(label)
+        label_width = text_width(label, 15)
+        width = label_width + 16
         x = max(22 + width / 2, min(938 - width / 2, x))
         draw_rectangle(int(x - width / 2), int(y - 12), int(x + width / 2),
                        int(y + 13), 31, 24, 23, 245, filled=True)
-        text(int(x - 7 * len(label)), int(y + 7), label, 15, label_color)
+        text(int(x - label_width / 2), int(y + 1), label, 15, label_color)
 
     image_for(ASSETS / 'rooms' / 'trim.png').draw(480, 590, 920, 6)
     period = '사건 이후' if investigation.active else '범행 재현'
