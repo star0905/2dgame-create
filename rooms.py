@@ -24,6 +24,20 @@ class Door:
     target: str
     arrival: tuple = ()
 
+    def opening_bounds(self, room):
+        """Door art and the lateral trigger use the same source-map half-span."""
+        x, y = room.point(*self.point)
+        half_span = self.span * room.scale
+        if self.direction[0]:
+            return x - 13, y - half_span, x + 13, y + half_span
+        return x - half_span, y - 13, x + half_span, y + 13
+
+    def caption_position(self, room):
+        x, y = room.point(*self.point)
+        # Put text above the doorway, leaving the walking opening visible.
+        offset = self.span * room.scale + 22 if self.direction[0] else 35
+        return x, min(555, y + offset)
+
     def reached(self, room, x, y, dx, dy):
         px, py = room.point(*self.point)
         nx, ny = self.direction
@@ -100,13 +114,13 @@ ROOMS = {
                      (569, 305, 598, 344, 8), (944, 305, 976, 344, 8),
                      (470, 383, 506, 462, 0), (986, 418, 1030, 460, 0)),
                     (Door('현관', (757, 467), (0, -1), 24, 'foyer', (233, 183)),
-                     Door('주방', (469, 296), (-1, 0), 22, 'kitchen', (1457, 309)),
+                     Door('주방', (469, 296), (-1, 0), 36, 'kitchen', (1457, 309)),
                      Door('복도', (1036, 296), (1, 0), 22, 'hall', (538, 780)))),
     'kitchen': Room('주방', (1088, 59, 1512, 485), (1106, 224, 1485, 462),
                     ((1106, 224, 1187, 296, 0), (1221, 308, 1320, 356, 4),
                      (1112, 416, 1158, 457, 0), (1162, 437, 1191, 460, 0),
                      (1195, 435, 1241, 460, 2)),
-                    (Door('연회장', (1485, 310), (1, 0), 20, 'banquet', (493, 296)),)),
+                    (Door('연회장', (1485, 310), (1, 0), 36, 'banquet', (493, 296)),)),
     'study': Room('서재', (30, 549, 463, 965), (47, 674, 444, 924),
                    # The chair and desk have separate footprints so the
                    # exposed rug behind and beside the chair stays walkable.
