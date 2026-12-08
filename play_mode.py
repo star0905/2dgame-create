@@ -661,6 +661,9 @@ def draw():
     text(24, 22, f'이동 WASD / 방향키   E 조사   Q 내려놓기   H 현장 조사 ({investigation.charges})   N 수첩   M 음악 / - + 음량', 14, (205, 192, 180))
     if investigation.active:
         text(310, 82, '[E] 흔적 조사    [H / Esc] 재현으로 복귀', 17, (173, 228, 250))
+    # Clue speech belongs above door captions and HUD; modal windows remain on top.
+    if investigation.active:
+        investigation.draw_scene_overlay(stage.current_room)
     if investigation.notebook:
         investigation.draw_notebook()
     if input_code_mode:

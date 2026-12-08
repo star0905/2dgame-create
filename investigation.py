@@ -157,11 +157,15 @@ class Investigation:
                        154, 222, 243)
         text(int(x - 65), int(y + 46), label, 16, (183, 236, 255))
         self.detective.draw(self.x, self.y, 52, 74)
-        if room_name in self.selected_trace:
-            label, lines = self.selected_trace[room_name]
-            draw_rectangle(45, 112, 915, 227, 20, 32, 41, filled=True)
-            for i, line in enumerate(lines):
-                text(65, 200 - i * 35, line, 19, (223, 237, 245))
+
+    def draw_scene_overlay(self, room_name):
+        """Draw clue speech above map captions and the normal HUD."""
+        if not self.active or room_name not in self.selected_trace:
+            return
+        _, lines = self.selected_trace[room_name]
+        draw_rectangle(45, 112, 915, 227, 20, 32, 41, filled=True)
+        for i, line in enumerate(lines):
+            text(65, 200 - i * 35, line, 19, (223, 237, 245))
 
     def draw_notebook(self):
         draw_rectangle(65, 130, 895, 520, 35, 29, 26, filled=True)
