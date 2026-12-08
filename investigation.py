@@ -17,10 +17,10 @@ EVIDENCE = {
     )),
     'banquet': ('빈 커피 받침', (994, 270), (
         '음료대에 커피잔 하나가 빠지고 받침만 남아 있다.',
-        '요리사는 손님 한 명이 커피를 들고 연회장을 나갔다고 말했다.',
+        '잔받침에는 커피 자국이 남아 있고, 바깥쪽으로 작은 방울이 이어진다.',
     )),
     'kitchen': ('비어 있는 칼 자리', (1260, 372), (
-        '요리사는 조리대에 두었던 칼 한 자루가 없어졌다고 말했다.',
+        '조리대의 칼 자리 하나만 비어 있다.',
         '설거지할 식기 사이에도 없다. 누군가 밖으로 가져간 모양이다.',
     )),
     'study': ('뜯긴 약 포장지', (332, 786), (
@@ -60,7 +60,7 @@ EVIDENCE_ICONS = {
 # Ordinary records: readable with E, independently of consumable H investigations.
 # Shared event name/mark links the partial dates without exposing a full code.
 PUZZLE_RECORDS = {
-    'delivery_memo': ('kitchen', '배식 동선 메모', (
+    'delivery_memo': ('banquet', '배식 동선 메모', (
         '서재로 보낼 차는 손님들이 모인 연회장을 지나지 않도록 한다.',
         '주방 위쪽 작업문으로 들어가 복도를 오른쪽으로 따라가면 서재 보조문이 나온다.',
     )),
@@ -125,8 +125,8 @@ class Investigation:
         self.documents = [
             SceneRecord('event_month', (240, 185), (285, 185)),
             SceneRecord('entry_day', (245, 195), (245, 130)),
-            SceneRecord('delivery_memo', (1340, 380), (1290, 296),
-                        interaction_surface=(1221, 308, 1320, 356)),
+            SceneRecord('delivery_memo', (580, 437), (520, 419),
+                        interaction_surface=(470, 412, 560, 462)),
         ]
         self.records = {}
         self.charges = 0

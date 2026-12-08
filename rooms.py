@@ -9,7 +9,7 @@ from math import hypot
 from sprite import ASSETS, image_for
 from pico2d import draw_rectangle
 from door_art import draw_door
-from mansion_art import draw_extension, draw_kitchen, work_passage
+from mansion_art import draw_extension, draw_kitchen, work_passage, draw_banquet_prep
 
 SCREEN_W, SCREEN_H = 960, 640
 VIEW_W, VIEW_H = 920, 490
@@ -114,7 +114,7 @@ ROOMS = {
                      (747, 386, 788, 419, 9), (795, 386, 836, 419, 9),
                      (843, 386, 884, 419, 9),
                      (569, 305, 598, 344, 8), (944, 305, 976, 344, 8),
-                     (470, 383, 506, 462, 0), (986, 418, 1030, 460, 0)),
+                     (470, 412, 560, 462, 0), (986, 418, 1030, 460, 0)),
                     (Door('현관', (757, 467), (0, -1), 24, 'foyer', (233, 183)),
                      Door('주방', (469, 296), (-1, 0), 36, 'kitchen', (1457, 309)),
                      Door('복도', (1036, 296), (1, 0), 22, 'hall', (538, 780)))),
@@ -223,6 +223,7 @@ class MansionMap:
         image.draw(SCREEN_W / 2, VIEW_Y, *room.size)
         if name == 'banquet':
             self.draw_dining_area(image, room)
+            draw_banquet_prep(room)
         self.draw_doors(room)
 
     def draw_doors(self, room):

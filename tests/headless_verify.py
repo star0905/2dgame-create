@@ -1111,7 +1111,7 @@ game_framework.change_mode(play_mode)
 play_mode.dialogue.pages = []
 case = play_mode.investigation
 memo = next(d for d in case.documents if d.record_id == 'delivery_memo')
-assert memo.room == 'kitchen'
+assert memo.room == 'banquet'
 play_mode.stage.current_room = memo.room
 play_mode.player.x, play_mode.player.y = memo.x, memo.y
 assert play_mode._nearest_interactable() is memo
@@ -1120,6 +1120,7 @@ assert play_mode.stage.service_discovered and 'delivery_memo' in case.records
 assert case.charges == 0
 while play_mode.dialogue.active:
     play_mode.dialogue.advance()
+play_mode.stage.current_room = 'kitchen'
 captions = []
 play_mode.text = lambda x, y, value, *args: captions.append(value)
 play_mode.draw()
@@ -1371,16 +1372,15 @@ lib.load_music = TestMusic
 print('PASS: calm/urgent fade, single expiry transition, early finish, mute/volume, pause, ending/retry and no-device fallback')
 
 # A table-top memo must be readable from each actual walkable approach.
-for facing, point in (('down', (1290, 270)), ('up', (1290, 376)),
-                      ('right', (1208, 332)), ('left', (1340, 332))):
+for facing, point in (('down', (520, 390)), ('left', (580, 437))):
     for preparing in (True, False):
         game_framework.change_mode(play_mode)
         play_mode.dialogue.pages = []
-        play_mode.stage.current_room = 'kitchen'
+        play_mode.stage.current_room = 'banquet'
         if not preparing:
             play_mode.stage.finish_preparation()
         actor = play_mode.player
-        actor.x, actor.y = ROOMS['kitchen'].point(*point)
+        actor.x, actor.y = ROOMS['banquet'].point(*point)
         actor.sprite.set_facing(facing)
         actor.held_item = 'knife'
         next(i for i in play_mode.items if i.item_name == 'knife').visible = False
@@ -1394,13 +1394,13 @@ for facing, point in (('down', (1290, 270)), ('up', (1290, 376)),
         assert 'delivery_memo' in play_mode.investigation.records
         assert actor.held_item == 'knife' and play_mode.investigation.charges == charges
 # Reading cannot extend arbitrarily across the room.
-actor.x, actor.y = ROOMS['kitchen'].point(1450, 180)
+actor.x, actor.y = ROOMS['banquet'].point(1000, 180)
 assert play_mode._nearest_interactable() is not memo
 # Other record types retain their original point-based interaction positions.
 for doc in play_mode.investigation.documents:
     if doc.record_id != 'delivery_memo':
         assert doc.interaction_position(actor.x, actor.y) == (doc.x, doc.y)
-print('PASS: delivery memo E access above/below/left/right before/after preparation, hint/route discovery, no consumption and range limit')
+print('PASS: delivery memo E access at the banquet sideboard before/after preparation, hint/route discovery, no consumption and range limit')
 
 # Every preparation combination must start a playable robbery, with real obstacles.
 from itertools import product
