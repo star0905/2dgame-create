@@ -1363,3 +1363,34 @@ silent.update(.5)
 assert not silent.available and silent.current is None
 lib.load_music = TestMusic
 print('PASS: calm/urgent fade, single expiry transition, early finish, mute/volume, pause, ending/retry and no-device fallback')
+
+# A table-top memo must be readable from each actual walkable approach.
+for facing, point in (('down', (1290, 270)), ('up', (1290, 376)),
+                      ('right', (1208, 332)), ('left', (1340, 332))):
+    for preparing in (True, False):
+        game_framework.change_mode(play_mode)
+        play_mode.dialogue.pages = []
+        play_mode.stage.current_room = 'kitchen'
+        if not preparing:
+            play_mode.stage.finish_preparation()
+        actor = play_mode.player
+        actor.x, actor.y = ROOMS['kitchen'].point(*point)
+        actor.sprite.set_facing(facing)
+        actor.held_item = 'knife'
+        assert play_mode.stage.can_move(actor.x, actor.y), (facing, point)
+        memo = next(d for d in play_mode.investigation.documents if d.record_id == 'delivery_memo')
+        assert play_mode._nearest_interactable() is memo, (facing, point)
+        assert play_mode._interaction_hint(memo) == '[E] 배식 동선 메모 조사'
+        charges = play_mode.investigation.charges
+        press(sdl.SDLK_e)
+        assert play_mode.dialogue.active and play_mode.stage.service_discovered
+        assert 'delivery_memo' in play_mode.investigation.records
+        assert actor.held_item == 'knife' and play_mode.investigation.charges == charges
+# Reading cannot extend arbitrarily across the room.
+actor.x, actor.y = ROOMS['kitchen'].point(1450, 180)
+assert play_mode._nearest_interactable() is not memo
+# Other record types retain their original point-based interaction positions.
+for doc in play_mode.investigation.documents:
+    if doc.record_id != 'delivery_memo':
+        assert doc.interaction_position(actor.x, actor.y) == (doc.x, doc.y)
+print('PASS: delivery memo E access above/below/left/right before/after preparation, hint/route discovery, no consumption and range limit')

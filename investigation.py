@@ -77,12 +77,22 @@ PUZZLE_RECORDS = {
 
 
 class SceneRecord:
-    def __init__(self, record_id, point, display_point):
+    def __init__(self, record_id, point, display_point, interaction_surface=None):
         self.record_id = record_id
         self.room, self.label, self.lines = PUZZLE_RECORDS[record_id]
         self.x, self.y = ROOMS[self.room].point(*point)
         self.display_x, self.display_y = ROOMS[self.room].point(*display_point)
+        self.interaction_surface = (ROOMS[self.room].rect(interaction_surface)
+                                    if interaction_surface is not None else None)
         self.visible = True
+
+    def interaction_position(self, player_x, player_y):
+        """A paper on a table can be read from any reachable table edge."""
+        if self.interaction_surface is None:
+            return self.x, self.y
+        left, bottom, right, top = self.interaction_surface
+        return (max(left, min(player_x, right)),
+                max(bottom, min(player_y, top)))
 
     def draw(self):
         x, y = int(self.display_x), int(self.display_y)
@@ -116,7 +126,8 @@ class Investigation:
         self.documents = [
             SceneRecord('event_month', (240, 185), (285, 185)),
             SceneRecord('entry_day', (245, 195), (245, 130)),
-            SceneRecord('delivery_memo', (1340, 380), (1290, 296)),
+            SceneRecord('delivery_memo', (1340, 380), (1290, 296),
+                        interaction_surface=(1221, 308, 1320, 356)),
         ]
         self.records = {}
         self.charges = 0
