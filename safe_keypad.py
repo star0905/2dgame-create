@@ -33,7 +33,7 @@ def draw_keypad(code, feedback='', hovered=None):
     text(463, 443, '/', 30, (181, 158, 122))
     if feedback:
         text(320, 410, feedback, 16, (249, 151, 145))
-    labels = {'delete': '지우기', 'confirm': '확인', 'close': '닫기'}
+    labels = {'delete': '지우기', 'confirm': '확인'}
     for key, box in BUTTONS.items():
         complete = key != 'confirm' or len(code) == 4
         color = (109, 85, 57) if key == hovered else (58, 49, 44)
@@ -42,9 +42,20 @@ def draw_keypad(code, feedback='', hovered=None):
         draw_rectangle(*box, *color, filled=True)
         draw_rectangle(*box, 133, 105, 75)
         left, bottom, right, top = box
+        if key == 'close':
+            # Draw an X with geometry: no font/glyph support is required.
+            cx, cy = int((left + right) / 2), int((bottom + top) / 2)
+            for offset in range(-6, 7):
+                draw_rectangle(cx + offset - 1, cy + offset - 1,
+                               cx + offset + 1, cy + offset + 1,
+                               255, 230, 173, filled=True)
+                draw_rectangle(cx + offset - 1, cy - offset - 1,
+                               cx + offset + 1, cy - offset + 1,
+                               255, 230, 173, filled=True)
+            continue
         label = labels.get(key, key)
         size = 19 if key in labels else 26
         x = int((left + right) / 2 - (len(label) * size / 2 if key in labels else 8))
         text(x, int((bottom + top) / 2 - 8), label, size,
              (255, 230, 173) if complete else (132, 127, 115))
-    text(305, 118, '클릭 / 숫자키 입력 · Enter 확인 · Esc 닫기', 14, (207, 193, 174))
+    text(305, 118, '클릭 / 숫자키 입력 · Enter 확인 · Esc 취소', 14, (207, 193, 174))
