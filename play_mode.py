@@ -351,6 +351,8 @@ def handle_events():
         if event.type == SDL_QUIT:
             game_framework.quit_game()
             return
+        if event.type == SDL_KEYDOWN and music.handle_key(event.key):
+            continue
         if dialogue.active:
             if event.type == SDL_KEYDOWN and event.key in (SDLK_RETURN, SDLK_SPACE, SDLK_e):
                 dialogue.advance()
@@ -525,7 +527,7 @@ def draw():
         if target is not None:
             text(310, 82, _interaction_hint(target), 17, (255, 230, 160))
     text(24, 53, message if msg_timer > 0 else '보석을 확보해 현관으로 돌아가세요.', 17)
-    text(24, 22, f'이동 WASD / 방향키   E 조사   Q 내려놓기   H 현장 조사 ({investigation.charges})   N 수첩', 14, (205, 192, 180))
+    text(24, 22, f'이동 WASD / 방향키   E 조사   Q 내려놓기   H 현장 조사 ({investigation.charges})   N 수첩   M 음악 / - + 음량', 14, (205, 192, 180))
     if investigation.active:
         text(310, 82, '[E] 흔적 조사    [H / Esc] 재현으로 복귀', 17, (173, 228, 250))
     if investigation.notebook:

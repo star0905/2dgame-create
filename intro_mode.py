@@ -1,6 +1,7 @@
 """타이틀과 첫 플레이 사이에 나오는 탐정 윤시현의 사건 브리핑."""
 
 import game_framework
+from music import music
 from pico2d import (
     SDL_KEYDOWN, SDL_QUIT, clear_canvas, draw_rectangle, get_events, update_canvas,
 )
@@ -44,7 +45,7 @@ def finish():
 
 
 def update():
-    pass
+    music.update(game_framework.frame_time)
 
 
 def handle_events():
@@ -54,6 +55,8 @@ def handle_events():
             game_framework.quit_game()
             return
         if event.type != SDL_KEYDOWN:
+            continue
+        if music.handle_key(event.key):
             continue
         if event.key == SDLK_ESCAPE:
             import title_mode

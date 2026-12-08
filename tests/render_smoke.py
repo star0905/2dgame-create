@@ -46,6 +46,6 @@ for state in ('closed', 'open', 'urgent'):
   assert im.getbbox()
   im.save(out/(name+'_'+state+'.png'))
 play_mode.finish();p.close_canvas()
-print('PASS: real pico2d/SDL software-rendered all 9 rooms before/after service discovery')
+print('PASS: real SDL rendered all 9 rooms: closed/open/urgent, with calm and urgent OGG playback')
 
 frames.cleanup()
