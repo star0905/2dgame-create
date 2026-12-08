@@ -6,12 +6,14 @@ from rooms import SCREEN_W, SCREEN_H
 from ui import text
 import game_framework
 import game_settings
+from music import music
 
 
 def init():
     global background, selected_row
     background = image_for(ASSETS / 'title.png')
     selected_row = 0
+    music.select('calm', immediate=True)
 
 
 def finish():
@@ -44,7 +46,7 @@ def handle_events():
 
 
 def update():
-    pass
+    music.update(game_framework.frame_time)
 
 
 def draw():

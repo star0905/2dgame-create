@@ -41,4 +41,6 @@ def run(start_mode):
     finally:
         if current_mode:
             current_mode.finish()
+        from music import music
+        music.shutdown()
         close_canvas()

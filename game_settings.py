@@ -24,3 +24,7 @@ def adjust_time(direction):
 def clock(seconds):
     rounded = max(0, int(seconds + 0.999999))
     return f'{rounded // 60:02d}:{rounded % 60:02d}'
+
+# pico2d/SDL_mixer volume range: 0..128. Kept across retries within a session.
+music_volume = 56
+music_muted = False
