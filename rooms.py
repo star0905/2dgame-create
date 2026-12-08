@@ -147,9 +147,9 @@ ROOMS.update({
 })
 # Opposing door faces keep held movement pointing into the destination room.
 ROOMS['kitchen'] = replace(ROOMS['kitchen'], doors=ROOMS['kitchen'].doors + (
-    Door('서비스 통로', (1106, 350), (-1, 0), 23, 'service', (750, 245)),))
+    Door('사용인 복도', (1106, 350), (-1, 0), 23, 'service', (750, 245)),))
 ROOMS['study'] = replace(ROOMS['study'], doors=ROOMS['study'].doors + (
-    Door('서비스 통로', (444, 840), (1, 0), 23, 'service', (50, 245)),))
+    Door('사용인 복도', (444, 840), (1, 0), 23, 'service', (50, 245)),))
 ROOMS['hall'] = replace(ROOMS['hall'], doors=ROOMS['hall'].doors[:-1] + (
     Door('경비 구역 · 출입 제한', (1008, 779), (1, 0), 25, 'security_lobby', (50, 245)),))
 ROOMS['vault'] = replace(ROOMS['vault'], doors=(
@@ -201,6 +201,23 @@ class MansionMap:
         image.draw(SCREEN_W / 2, VIEW_Y, *room.size)
         if name == 'banquet':
             self.draw_dining_area(image, room)
+        if name in ('kitchen', 'study'):
+            self.draw_work_door(room)
+
+    def draw_work_door(self, room):
+        door = next(d for d in room.doors if d.target == 'service')
+        x, y = room.point(*door.point)
+        # A visible work door makes the blocked boundary legible before discovery.
+        draw_rectangle(int(x - 17), int(y - 12), int(x + 17), int(y + 64),
+                       39, 28, 21, filled=True)
+        draw_rectangle(int(x - 13), int(y - 8), int(x + 13), int(y + 60),
+                       112, 79, 47, filled=True)
+        if self.stage.service_discovered:
+            draw_rectangle(int(x - 9), int(y - 8), int(x + 9), int(y + 55),
+                           21, 25, 23, filled=True)
+        else:
+            draw_rectangle(int(x + 7), int(y + 19), int(x + 10), int(y + 24),
+                           211, 179, 110, filled=True)
 
     def draw_extension(self, name, room):
         # Reuse parquet/stone textures from the supplied mansion, with furniture
