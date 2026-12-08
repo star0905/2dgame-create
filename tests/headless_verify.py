@@ -1936,6 +1936,10 @@ result_mode.draw()
 assert any(f'전체 게임 오버 {records.game_overs}회' in line for line in record_lines)
 assert any('최단 재현' in line and '기록 없음' not in line for line in record_lines)
 record_lines.clear()
+title_mode.init()
+title_mode.draw()
+assert any(f'재현 성공 {records.reconstructions}회' in line for line in record_lines)
+assert any('최단 재현' in line for line in record_lines)
 record_ui.text = original_record_text
 lines = []
 original_result_text = result_mode.text

@@ -7,6 +7,7 @@ from ui import text
 import game_framework
 import game_settings
 from music import music
+from record_ui import draw_records
 
 
 def init():
@@ -55,8 +56,10 @@ def draw():
     clear_canvas()
     draw_rectangle(0, 0, SCREEN_W - 1, SCREEN_H - 1, 8, 8, 9, filled=True)
     background.draw(SCREEN_W / 2, SCREEN_H / 2, SCREEN_W, SCREEN_W * 572 / 1024)
-    draw_rectangle(170, 20, 790, 277, 27, 22, 23, filled=True)
-    draw_rectangle(170, 20, 790, 277, 157, 114, 72)
+    draw_rectangle(170, 20, 790, 350, 27, 22, 23, filled=True)
+    draw_rectangle(170, 20, 790, 350, 157, 114, 72)
+    draw_records(215, 320, game_settings.difficulty, game_settings.preparation_seconds)
+    draw_rectangle(192, 264, 768, 264, 100, 76, 53)
     for row, y in enumerate((231, 176)):
         if selected_row == row:
             draw_rectangle(192, y - 28, 768, y + 20, 60, 43, 33, filled=True)
