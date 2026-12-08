@@ -1672,7 +1672,7 @@ original_result_text = result_mode.text
 result_mode.text = lambda x, y, value, *args: lines.append(value)
 result_mode.draw()
 result_mode.text = original_result_text
-assert any('게임오버 2회 후, 3번째' in line for line in lines)
+assert any('3번의 시도 끝에 진실을 밝혔습니다.' in line for line in lines)
 assert any('00:30' in line and '00:50' in line for line in lines)
 play_mode._end(False, '중복 종료')
 assert tracked.failures == 2 and result_mode.run_summary is summary
