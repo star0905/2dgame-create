@@ -210,6 +210,23 @@ for page in (0,1):
  assert SDL_RenderReadPixels(renderer,None,SDL_PIXELFORMAT_ABGR8888,pixels,960*4) == 0
  Image.frombytes('RGBA',(960,640),bytes(pixels)).save(out/f'evidence_page_{page+1}.png')
 print('PASS: evidence/action result grades, witnessed-code ending and two-page proof report render in SDL')
+play_mode.finish()
+play_mode.init()
+play_mode.dialogue.pages = []
+packet = play_mode.investigation.files[0]
+play_mode.player.x, play_mode.player.y = packet.x, packet.y
+play_mode.interact()
+assert play_mode.dialogue.active
+page = 0
+while play_mode.dialogue.active:
+ play_mode.draw()
+ pixels = (ctypes.c_ubyte*(960*640*4))()
+ assert SDL_RenderReadPixels(renderer,None,SDL_PIXELFORMAT_ABGR8888,pixels,960*4) == 0
+ Image.frombytes('RGBA',(960,640),bytes(pixels)).save(out/f'material_intro_{page+1}.png')
+ page += 1
+ play_mode.dialogue.advance()
+assert page == 2
+print('PASS: first material pickup guide renders both pages in real SDL')
 play_mode.finish();p.close_canvas()
 print('PASS: real SDL rendered all 9 rooms: closed/open/urgent, plus spatial aftermath, robbery countdown and OGG playback')
 

@@ -81,6 +81,7 @@ class Investigation:
         ]
         self.records = {}
         self.charges = 0
+        self.material_intro_seen = False
         self.unlocked = set()
         self.notes = {}
         self.trace_notes = {}
