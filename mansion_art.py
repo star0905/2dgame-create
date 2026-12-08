@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from PIL import Image
+from PIL import Image, ImageDraw
 from sprite import ASSETS, image_for
 
 SHEET = ASSETS / 'mansion_tileset.png'
@@ -17,24 +17,80 @@ SPRITES = {
     'bookcase': (1126, 498, 1210, 598),
     'cupboard': (652, 659, 725, 734),
     'console_desk': (550, 675, 644, 735),
-    'sink': (550, 506, 642, 578),
-    'stove': (641, 500, 688, 578),
-    'prep_counter': (688, 502, 781, 578),
+    'sink': (550, 506, 642, 575),
+    'stove': (642, 496, 689, 575),
+    'prep_counter': (689, 491, 781, 575),
     'window': (985, 314, 1030, 390),
 }
 
 
+# Explicit silhouettes keep metal stove details opaque. Colour-based backing
+# removal can mistake the dark cooktop for the sheet's neutral grey background.
+COUNTER_OUTLINES = {
+    'sink': ((550, 518), (600, 518), (600, 514), (607, 514),
+             (607, 518), (611, 518), (611, 509), (615, 507),
+             (619, 510), (619, 518), (622, 518), (622, 514),
+             (627, 515), (627, 518), (641, 518), (641, 574), (550, 574)),
+    'stove': ((642, 516), (661, 516), (661, 512), (668, 508),
+              (680, 508), (686, 512), (688, 516), (688, 574), (642, 574)),
+    'prep_counter': ((689, 518), (694, 518), (694, 503),
+                     (699, 502), (699, 517), (701, 517),
+                     (701, 501), (706, 501), (707, 518),
+                     (717, 518), (717, 508), (722, 507),
+                     (725, 510), (725, 518), (730, 518),
+                     (730, 508), (735, 507), (738, 510),
+                     (738, 518), (780, 518), (780, 574), (689, 574)),
+}
+
+# Source coordinates are from rooms/kitchen.png, including the entire mortar,
+# table legs, stacked crates and eggs. None of these textures carries floor tiles.
+KITCHEN_PROPS = {
+    'island': ((131, 219, 234, 301),
+               ((133, 227), (191, 227), (191, 222), (197, 220),
+                (201, 222), (201, 227), (232, 227), (232, 283),
+                (230, 283), (230, 300), (219, 300), (219, 286),
+                (147, 286), (147, 300), (134, 300))),
+    'crates': ((23, 332, 72, 405),
+               ((24, 333), (70, 333), (70, 404), (24, 404))),
+    'small_crates': ((74, 356, 103, 405),
+                     ((75, 357), (101, 357), (101, 404), (75, 404))),
+    'basket': ((110, 358, 154, 405),
+               ((111, 360), (152, 360), (152, 404), (111, 404))),
+}
+
+
+def silhouette(image, bounds, outline):
+    left, top, right, bottom = bounds
+    image = image.convert('RGBA').crop(bounds)
+    mask = Image.new('L', image.size)
+    ImageDraw.Draw(mask).polygon([(x - left, y - top) for x, y in outline], fill=255)
+    image.putalpha(mask)
+    return image
+
+
+@lru_cache(None)
+def kitchen_prop_image(name):
+    with Image.open(ASSETS / 'rooms' / 'kitchen.png') as source:
+        image = silhouette(source, *KITCHEN_PROPS[name])
+    path = Path(_textures.name) / ('kitchen_' + name + '.png')
+    image.save(path)
+    return image_for(path)
+
+
 @lru_cache(None)
 def furniture_image(name):
-    """Flood only connected neutral sheet backing; keep dark sprite details."""
+    """Use furniture silhouettes or remove only connected neutral backing."""
     with Image.open(SHEET) as sheet:
-        image = sheet.convert('RGBA').crop(SPRITES[name])
+        image = (silhouette(sheet, SPRITES[name], COUNTER_OUTLINES[name])
+                 if name in COUNTER_OUTLINES else sheet.convert('RGBA').crop(SPRITES[name]))
     pixels = image.load()
     width, height = image.size
     pending = deque([(x, 0) for x in range(width)] +
                     [(x, height - 1) for x in range(width)] +
                     [(0, y) for y in range(height)] +
                     [(width - 1, y) for y in range(height)])
+    if name in COUNTER_OUTLINES:
+        pending.clear()  # The explicit silhouette already supplies transparency.
     visited = set()
     while pending:
         x, y = pending.popleft()
@@ -162,17 +218,16 @@ def draw_kitchen(room):
          (right, banquet.point[1] - banquet.span, 1512, banquet.point[1] + banquet.span), step=136)
     for sprite, box in zip(('sink', 'stove', 'prep_counter'), room.furniture[:3]):
         furniture(room, sprite, box, rise=25)
-    # Reuse the original kitchen island and crates, anchored to their unchanged feet.
-    image = image_for(ASSETS / 'rooms' / 'kitchen.png')
-    for source, area in (
-            ((130, 237, 108, 73), (1218, 283, 1326, 356)),
-            ((23, 350, 51, 55), (1110, 402, 1161, 457)),
-            ((74, 377, 30, 27), (1162, 433, 1192, 460)),
-            ((104, 374, 50, 30), (1194, 430, 1244, 460))):
-        sx, sy, sw, sh = source
+    # Keep the existing collision feet and interaction surface. Complete sprites
+    # extend upward from those feet instead of clipping their top decorations.
+    for name, area in (
+            ('island', (1218, 274, 1326, 356)),
+            ('crates', (1110, 384, 1161, 457)),
+            ('small_crates', (1162, 411, 1192, 460)),
+            ('basket', (1194, 413, 1244, 460))):
         x0, y0, x1, y1 = room.rect(area)
-        image.clip_draw(sx, 426 - sy - sh, sw, sh, (x0 + x1) / 2, (y0 + y1) / 2,
-                        x1 - x0, y1 - y0)
+        kitchen_prop_image(name).draw((x0 + x1) / 2, (y0 + y1) / 2,
+                                      x1 - x0, y1 - y0)
 
 
 def draw_banquet_prep(room):

@@ -1249,6 +1249,23 @@ for name in SPRITES:
         assert image.mode == 'RGBA'
         assert image.getchannel('A').getextrema() == (0, 255)
         assert sum(image.getchannel('A').histogram()[1:]) > image.width * image.height * .25
+# Kitchen metal must stay opaque, and the restored table/crates must include
+# their previously clipped tops without copying checkerboard floor fragments.
+from mansion_art import kitchen_prop_image
+with Image.open(SHEET) as source, Image.open(furniture_image('stove').src) as stove:
+    sx, sy, _, _ = SPRITES['stove']
+    assert stove.getpixel((650 - sx, 530 - sy)) == (*source.getpixel((650, 530))[:3], 255)
+with Image.open(kitchen_prop_image('island').src) as island:
+    assert island.getpixel((197 - 131, 223 - 219))[3] == 255  # mortar handle
+    assert island.getpixel((160 - 131, 230 - 219))[3] == 255  # entire tabletop
+    assert island.getpixel((180 - 131, 294 - 219))[3] == 0  # floor between legs
+for name, point in (('crates', (40, 337)), ('small_crates', (85, 361)),
+                    ('basket', (132, 363))):
+    from mansion_art import KITCHEN_PROPS
+    bounds, _ = KITCHEN_PROPS[name]
+    with Image.open(kitchen_prop_image(name).src) as prop:
+        assert prop.getpixel((point[0] - bounds[0], point[1] - bounds[1]))[3] == 255
+print('PASS: intact kitchen furniture tops, opaque cooktop and transparent floor between table legs')
 for discovered in (False, True):
     game_framework.change_mode(play_mode)
     play_mode.stage.service_discovered = discovered
