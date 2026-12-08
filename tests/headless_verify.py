@@ -1866,6 +1866,9 @@ reloaded = RunHistory()
 assert reloaded.failures == 0 and reloaded.total_seconds == 0
 result_mode.handle_events()
 tracked.update(30)
+for record in ('event_month', 'entry_day', 'opening_plaque'):
+    play_mode.investigation.collect_record(record)
+play_mode.investigation.trace_notes['foyer'] = ('문턱의 발자국', ())
 play_mode._end(True, '범인은 보석을 챙겨 현관으로 빠져나갔을 겁니다.')
 summary = result_mode.run_summary
 assert summary.won and summary.failures == 2 and summary.attempt == 3
@@ -2114,6 +2117,7 @@ print('PASS: hard NPC type sensitivity, distance/angle/cover, repeated noticing,
 # New cases vary the code, while every retry keeps exactly the same documents.
 from case_scenario import CaseScenario
 from investigation import Investigation
+from reconstruction import build_report
 import re
 for scenario in (CaseScenario(1, 9), CaseScenario(12, 28), CaseScenario(11, 25)):
     case = Investigation(scenario)
@@ -2136,4 +2140,49 @@ last = series.case.code
 series.finish_attempt(False, abandoned=True)
 series.start_attempt()
 assert series.case.code != last
+
+# Inspecting room scenery and collecting the actual clue are distinct.
+st = Stage(case=CaseScenario(1, 9))
+case = Investigation(st.case)
+case.unlocked.update(ROOMS)
+report = build_report(st, case)
+assert report.supported == 0 and not report.complete
+assert all('1월' not in detail and '9일' not in detail for _, _, detail in report.steps)
+lines = []
+result_mode.configure(True, report.ending, summary=series.finish_attempt(True), report=report)
+result_mode.text = lambda x, y, value, *args: lines.append(value)
+result_mode.draw()
+result_mode.text = original_result_text
+assert '탈출 재현 성공' in lines and any('탈출 경로를 재현' in value for value in lines)
+assert not any('진실을 밝혔습니다' in value for value in lines)
+for record in ('event_month', 'entry_day', 'opening_plaque'):
+    case.collect_record(record)
+report = build_report(st, case)
+assert report.supported == 1 and '1월' in report.steps[0][2] and '9일' in report.steps[0][2]
+case.trace_notes['foyer'] = ('문턱의 겹친 발자국', ())
+assert build_report(st, case).complete
+st.robbery_triggered = True
+assert not build_report(st, case).complete  # A date does not prove the knife route.
+case.notes['kitchen'] = ('비어 있는 칼 자리', ())
+assert build_report(st, case).complete
+case.notes['study'] = ('뜯긴 약 포장지', ())
+assert not any('음료' in label for label, _, _ in build_report(st, case).steps)
+st.athlete_unavailable = True
+assert any('음료' in label and verified for label, verified, _ in build_report(st, case).steps)
+st.service_used = st.camera_disabled_used = True
+case.collect_record('delivery_memo');case.collect_record('service_key')
+case.trace_notes['security_room'] = ('단말 앞의 자국', ())
+report = build_report(st, case)
+assert len(report.steps) == 5 and report.complete
+result_mode.configure(True, report.ending, report=report)
+result_mode.get_events = lambda: [SimpleNamespace(type=lib.SDL_KEYDOWN, key=ord('n'))]
+result_mode.handle_events()
+assert result_mode.show_evidence
+result_mode.draw()
+result_mode.get_events = lambda: [SimpleNamespace(type=lib.SDL_KEYDOWN, key=sdl.SDLK_RIGHT)]
+result_mode.handle_events()
+assert result_mode.evidence_page == 1
+result_mode.draw()
+result_mode.configure(False, '검사용 실패')
+assert result_mode.reconstruction is None and not result_mode.show_evidence
 

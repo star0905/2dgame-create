@@ -26,6 +26,7 @@ from npc import NPC
 from item import WorldItem, FixedProp, ITEM_LABELS
 from sprite import ASSETS, image_for
 from ui import text, text_width
+from reconstruction import build_report
 
 INTERACT_RANGE = 74
 interaction_choice = 0
@@ -117,8 +118,9 @@ def _end(won, reason, *, abandoned=False):
     import result_mode
     if not history.active:
         return
+    report = build_report(stage, investigation) if won and not abandoned else None
     summary = history.finish_attempt(won, abandoned=abandoned)
-    result_mode.configure(won, reason, abandoned=abandoned, summary=summary)
+    result_mode.configure(won, reason, abandoned=abandoned, summary=summary, report=report)
     game_framework.change_mode(result_mode)
 
 
@@ -317,6 +319,8 @@ def _interact_prop(prop):
     elif prop.name == 'camera_console':
         if stage.can_prepare:
             surveillance.disable()
+            stage.camera_disabled_used = True
+            investigation.collect_record('camera_maintenance')
             _say('감시 카메라가 45초 동안 정지합니다. 금고 경보와는 별개입니다.', 8)
         else:
             _say('준비가 끝나 카메라 점검 설정을 바꿀 수 없습니다.', 5)
@@ -552,7 +556,7 @@ def update():
     if stage.exit_attempted:
         stage.exit_attempted = False
         if player.held_item == 'jewel':
-            _end(True, '범인은 주인을 위협해 금고를 열게 한 뒤, 보석을 챙겨 뒤쫓는 사람들을 피해 현관으로 빠져나갔을 겁니다.' if stage.robbery_triggered else '범인은 사람들의 눈을 피해 금고를 열고, 보석을 챙겨 현관으로 빠져나갔을 겁니다.')
+            _end(True, build_report(stage, investigation).ending)
         else:
             _end(False, '만약 범인에게 이럴 용기가 있었더라면 좋았을 텐데.', abandoned=True)
         return

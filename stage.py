@@ -108,6 +108,8 @@ class Stage:
                 if door.target == 'outside':
                     self.exit_attempted = True
                     return False
+                if self.current_room == 'service' or door.target == 'service':
+                    self.service_used = True
                 self.current_room = door.target
                 player.x, player.y = self.room.point(*door.arrival)
                 if self.robbery_triggered:
