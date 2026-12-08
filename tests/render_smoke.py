@@ -1,6 +1,9 @@
 """Run the real pico2d/SDL renderer without a desktop; optionally save frames."""
 import os,sys,ctypes
 from pathlib import Path
+from tempfile import TemporaryDirectory
+_history_storage = TemporaryDirectory(prefix='crimegame-render-history-')
+os.environ['CRIMEGAME_HISTORY_PATH'] = str(Path(_history_storage.name) / 'history.json')
 os.environ['SDL_VIDEODRIVER']='dummy'
 os.environ['SDL_AUDIODRIVER']='dummy'
 os.environ['SDL_RENDER_DRIVER']='software'
@@ -92,6 +95,36 @@ for name in ('foyer', 'hall', 'banquet', 'vault'):
   assert 'alarm' not in play_mode.stage.observed_devices
  else:
   assert 'alarm' in play_mode.stage.observed_devices
+# Check the athlete's real before/after disappearance and a success summary frame.
+play_mode.finish()
+play_mode.init()
+play_mode.dialogue.pages = []
+athlete = play_mode.npcs[1]
+play_mode.stage.current_room = athlete.room
+play_mode.player.x, play_mode.player.y = athlete.x + 75, athlete.y
+for state in ('before_sleep', 'after_sleep'):
+ if state == 'after_sleep':
+  play_mode.player.held_item = 'sleeping_coffee'
+  play_mode._interact_npc(athlete)
+  play_mode.dialogue.pages = []
+  assert not athlete.visible
+ play_mode.draw()
+ pixels = (ctypes.c_ubyte*(960*640*4))()
+ assert SDL_RenderReadPixels(renderer,None,SDL_PIXELFORMAT_ABGR8888,pixels,960*4) == 0
+ Image.frombytes('RGBA',(960,640),bytes(pixels)).save(out/(state+'.png'))
+from run_history import RunHistory
+import result_mode
+example = RunHistory(Path(_history_storage.name) / 'summary-example.json')
+for won, seconds in ((False,35),(False,20),(True,42)):
+ example.start_attempt()
+ example.update(seconds)
+ summary = example.finish_attempt(won)
+assert summary.attempt == 3 and summary.failures == 2
+result_mode.configure(True, '범인은 주인을 위협해 금고를 열게 한 뒤, 보석을 챙겨 뒤쫓는 사람들을 피해 현관으로 빠져나갔을 겁니다.', summary=summary)
+result_mode.draw()
+pixels = (ctypes.c_ubyte*(960*640*4))()
+assert SDL_RenderReadPixels(renderer,None,SDL_PIXELFORMAT_ABGR8888,pixels,960*4) == 0
+Image.frombytes('RGBA',(960,640),bytes(pixels)).save(out/'success_attempt_summary.png')
 play_mode.finish();p.close_canvas()
 print('PASS: real SDL rendered all 9 rooms: closed/open/urgent, plus spatial aftermath, robbery countdown and OGG playback')
 

@@ -3,6 +3,7 @@ from math import hypot
 from interaction import interaction_position
 from phase_feedback import PhaseFeedback
 from music import music
+from run_history import history
 from safe_keypad import button_at, draw_keypad
 from investigation import Investigation, CaseFile, SceneRecord
 from pursuit import Pursuit
@@ -44,6 +45,7 @@ def init():
     dialogue = Dialogue()
     dialogue.start(WELCOME)
     game_world.clear()
+    history.start_attempt()
     stage = Stage(preparation_remaining=float(game_settings.preparation_seconds),
                   difficulty=game_settings.difficulty)
     ambience = PhaseFeedback(stage)
@@ -112,7 +114,10 @@ def _speak(lines):
 
 def _end(won, reason, *, abandoned=False):
     import result_mode
-    result_mode.configure(won, reason, abandoned=abandoned)
+    summary = history.finish_attempt(won)
+    if summary is None:
+        return
+    result_mode.configure(won, reason, abandoned=abandoned, summary=summary)
     game_framework.change_mode(result_mode)
 
 
@@ -512,6 +517,7 @@ def update():
         investigation.detective.update(dt, bool(vx or vy))
         investigation.x, investigation.y = x, y
         return
+    history.update(dt)
     was_preparing = stage.can_prepare
     photographer_was_busy = stage.photographer_busy
     safe_was_open = stage.safe_open
