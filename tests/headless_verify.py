@@ -1227,9 +1227,15 @@ for name, room in ROOMS.items():
     play_mode.draw()
 print('PASS: full-width banquet/kitchen crossings at two frame rates, wall rejection, visible frames and non-overlapping captions')
 
-# Existing painted passages must never receive an open-door overlay.
+# Native passages are left exactly as painted; no open-door textures are drawn.
+from door_art import door_manifest
 from sprite import ASSETS, image_for
-from mansion_art import SPRITES, furniture_image, draw_extension
+from mansion_art import SPRITES, furniture_image, SHEET, draw_extension
+for name, entry in door_manifest().items():
+    with Image.open(ASSETS / 'doors' / (name + '.png')) as image:
+        assert image.mode == 'RGBA' and list(image.size) == entry['size']
+        x, y, w, h = entry['clip']
+        assert 0 <= x < x + w <= image.width and 0 <= y < y + h <= image.height
 for name in SPRITES:
     texture = furniture_image(name)
     with Image.open(texture.src) as image:
@@ -1250,10 +1256,16 @@ for discovered in (False, True):
     play_mode.stage.current_room = 'kitchen'
     play_mode.draw()
     assert len(closed_image.drawn) == before + (0 if discovered else 1)
+print('PASS: native passages have no open-door overlays, secret gate rendering, tileset furniture transparency and all-room rendering')
+
 for name in ('service', 'security_lobby', 'security_room'):
-    textures = [image_for(ASSETS / 'rooms' / (n + '.png')) for n in ('banquet', 'foyer', 'hall')]
-    before = [len(t.drawn) for t in textures]
+    sheet = image_for(SHEET)
+    before = len(sheet.drawn)
     draw_extension(ROOMS[name], name)
-    for texture, count in zip(textures, before):
-        assert all(args[-2] > 0 and args[-1] > 0 for _, args in texture.drawn[count:])
-print('PASS: native passages have no open-door overlays, secret gate state, furniture masks and positive room texture sizes')
+    calls = sheet.drawn[before:]
+    assert calls and all(args[-2] > 0 and args[-1] > 0 for _, args in calls)
+    for box in ROOMS[name].furniture:
+        left, top, right, bottom = box[:4]
+        cx, cy = ROOMS[name].point((left + right) / 2, (top + bottom) / 2)
+        assert ROOMS[name].blocks_furniture(cx, cy, 11)
+print('PASS: positive atlas draw sizes and furniture footprints retained in all three refurbished rooms')
