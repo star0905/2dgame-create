@@ -708,9 +708,9 @@ for npc in play_mode.npcs[1:]:
 # Camera warning, repeated detection, public access, blindness behind furniture.
 from surveillance import Surveillance, sight_clear, WARNING_SECONDS
 from math import atan2
-s = Stage(current_room='hall')
+s = Stage(current_room='security_lobby')
 actor = Player(s)
-actor.x, actor.y = ROOMS['hall'].point(840, 820)
+actor.x, actor.y = ROOMS['security_lobby'].point(620, 160)
 actor.held_item = 'knife'
 monitor = Surveillance()
 camera = monitor.cameras[0]
@@ -724,11 +724,15 @@ assert s.suspicion == 1
 s.update(2.5)
 monitor.update(0.01, s, actor)
 assert s.suspicion == 2
-# Ordinary guests under the corridor camera incur no suspicion.
+# A public area does not become restricted merely because a camera sees it.
+s.current_room = 'hall'
+camera.room = 'hall'
 actor.held_item = None
 monitor.update(2, s, actor)
 assert s.suspicion == 2 and camera.exposure == 0
 # Brief exposure can be escaped before it produces any penalty.
+s.current_room = 'security_lobby'
+camera.room = 'security_lobby'
 actor.held_item = 'knife'
 s.invulnerability_timer = 0
 monitor.update(0.5, s, actor)
@@ -739,12 +743,12 @@ assert camera.exposure == 0 and s.suspicion == 2
 room = ROOMS['security_lobby']
 assert not sight_clear('security_lobby', room.point(735, 245), room.point(220, 245))
 assert sight_clear('security_lobby', room.point(735, 340), room.point(220, 340))
-# The lobby has no camera, even while carrying a knife through the former view.
-assert {c.room for c in monitor.cameras} == {'hall', 'service'}
-s.current_room = 'security_lobby'
+# The ordinary hall has no camera, even while carrying a knife in its former view.
+assert {c.room for c in monitor.cameras} == {'security_lobby', 'service'}
+s.current_room = 'hall'
 s.invulnerability_timer = 0
 actor.held_item = 'knife'
-actor.x, actor.y = room.point(620, 160)
+actor.x, actor.y = ROOMS['hall'].point(840, 820)
 for _ in range(60):
     s.update(.1)
     monitor.update(.1, s, actor)
@@ -1472,7 +1476,7 @@ assert st.suspicion == 3
 owner.can_see = lambda player: True
 actor.held_item = 'jewel'
 assert st.notice(owner, actor) is None and st.suspicion == 3
-print('PASS: owner knife approach/threat without suspicion, removed lobby camera, robbery camera immunity and retained staff camera')
+print('PASS: owner knife approach/threat without suspicion, removed hall camera, restored lobby camera, robbery camera immunity and retained staff camera')
 
 # Every preparation combination must start a playable robbery, with real obstacles.
 from itertools import product
@@ -1642,6 +1646,9 @@ athlete.visible = True
 hall_text = status_text()
 assert 'athlete' in st.observed_npcs and '선수: 수면 중' in hall_text
 assert '사진작가:' not in hall_text and '금고 경보:' not in hall_text
+assert 'camera' not in st.observed_devices
+st.current_room = 'security_lobby'
+status_text()
 assert 'camera' in st.observed_devices
 st.current_room = 'foyer'
 assert '선수: 수면 중' in status_text()  # Learned existence persists across rooms.
