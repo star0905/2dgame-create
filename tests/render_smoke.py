@@ -71,6 +71,27 @@ play_mode.draw()
 pixels = (ctypes.c_ubyte*(960*640*4))()
 assert SDL_RenderReadPixels(renderer,None,SDL_PIXELFORMAT_ABGR8888,pixels,960*4) == 0
 Image.frombytes('RGBA',(960,640),bytes(pixels)).save(out/'robbery_countdown.png')
+# Observe the actual initial HUD and progressive disclosure in real SDL frames.
+play_mode.finish()
+play_mode.init()
+play_mode.dialogue.pages = []
+assert not play_mode.stage.observed_npcs and not play_mode.stage.observed_devices
+for name in ('foyer', 'hall', 'banquet', 'vault'):
+ play_mode.stage.current_room = name
+ play_mode.draw()
+ pixels = (ctypes.c_ubyte*(960*640*4))()
+ assert SDL_RenderReadPixels(renderer,None,SDL_PIXELFORMAT_ABGR8888,pixels,960*4) == 0
+ Image.frombytes('RGBA',(960,640),bytes(pixels)).save(out/(name+'_discovery.png'))
+ if name == 'foyer':
+  assert not play_mode._known_status_entries()
+ elif name == 'hall':
+  assert 'athlete' in play_mode.stage.observed_npcs
+  assert 'photographer' not in play_mode.stage.observed_npcs
+ elif name == 'banquet':
+  assert 'photographer' in play_mode.stage.observed_npcs
+  assert 'alarm' not in play_mode.stage.observed_devices
+ else:
+  assert 'alarm' in play_mode.stage.observed_devices
 play_mode.finish();p.close_canvas()
 print('PASS: real SDL rendered all 9 rooms: closed/open/urgent, plus spatial aftermath, robbery countdown and OGG playback')
 

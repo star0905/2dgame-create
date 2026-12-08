@@ -116,6 +116,36 @@ def _end(won, reason, *, abandoned=False):
     game_framework.change_mode(result_mode)
 
 
+def _observe_current_room():
+    """Only record entities that are actually displayed in the live room."""
+    if investigation.active:
+        return
+    for npc in npcs:
+        if npc.visible and npc.room == stage.current_room:
+            stage.observe_npc(npc.character)
+    for prop in props:
+        if prop.visible and prop.room == stage.current_room:
+            if prop.name == 'alarm':
+                stage.observe_device('alarm')
+            elif prop.name == 'camera_console':
+                stage.observe_device('camera')
+    if any(c.room == stage.current_room for c in surveillance.cameras):
+        stage.observe_device('camera')
+
+
+def _known_status_entries():
+    entries = []
+    if 'athlete' in stage.observed_npcs:
+        entries.append('선수: ' + ('수면 중' if stage.athlete_unavailable else '활동 중'))
+    if 'alarm' in stage.observed_devices:
+        state = '경보 발생' if stage.alarm_active else ('점검 중' if stage.security_disabled else '작동 중')
+        entries.append('금고 경보: ' + state)
+    if 'photographer' in stage.observed_npcs:
+        state = f'장비 점검 {stage.photographer_remaining:.0f}초' if stage.photographer_busy else '촬영 중'
+        entries.append('사진작가: ' + state)
+    return entries
+
+
 def _interaction_candidates():
     facing_x, facing_y = FACING_VECTORS[player.sprite.facing]
     candidates = []
@@ -171,6 +201,8 @@ def _interaction_hint(target):
 
 
 def _interact_npc(npc):
+    _observe_current_room()
+    stage.observe_npc(npc.character)
     if not stage.can_prepare and npc.character in ('athlete', 'it_expert', 'photographer', 'chef'):
         _speak((('상황', '준비가 종료되었습니다. 남은 준비 상태로 범행을 진행해야 합니다.'),))
         return
@@ -230,6 +262,7 @@ def _interact_npc(npc):
 
 def _interact_prop(prop):
     global input_code_mode, entered_code, safe_feedback, hovered_safe_key
+    _observe_current_room()
     if prop.name in ('work_door_kitchen', 'work_door_study'):
         if stage.discover_service():
             _speak((('상황', '문 아래에 식기 운반용 수레가 드나든 흔적이 있다.'),
@@ -418,7 +451,7 @@ def handle_events():
                     if investigation.service_hint_found:
                         stage.discover_service()
                     _say(response, 8)
-                    if stage.current_room == 'hall' and investigation.last_inspected_kind == 'evidence' and response.startswith('흔적을 수첩'):
+                    if stage.current_room == 'hall' and 'athlete' in stage.observed_npcs and investigation.last_inspected_kind == 'evidence' and response.startswith('흔적을 수첩'):
                         _speak(ATHLETE_TESTIMONY)
             continue
         if input_code_mode:
@@ -454,6 +487,7 @@ def update():
     global msg_timer, notice_text, notice_timer
     dt = game_framework.frame_time
     ambience.update(dt, stage)
+    _observe_current_room()
     if dialogue.active:
         return
     if investigation.notebook or input_code_mode:
@@ -486,11 +520,13 @@ def update():
         _say('금고가 열렸습니다. [E]로 보석을 가져갈 수 있습니다.', 8)
     if photographer_was_busy and not stage.photographer_busy and not pursuit.active:
         _resume_photographer()
-        _say('사진작가가 장비 점검을 마치고 연회장으로 돌아옵니다.', 6)
+        if 'photographer' in stage.observed_npcs:
+            _say('사진작가가 장비 점검을 마치고 연회장으로 돌아옵니다.', 6)
     if was_preparing and not stage.can_prepare:
         _say('준비 시간이 끝났습니다. 이제 남은 상황에서 행동해야 합니다.', 10)
     room_before = stage.current_room
     game_world.update(dt)
+    _observe_current_room()
     msg_timer = max(0, msg_timer - dt)
     notice_timer = max(0, notice_timer - dt)
     if stage.current_room != room_before:
@@ -525,6 +561,7 @@ def update():
 
 
 def draw():
+    _observe_current_room()
     clear_canvas()
     draw_rectangle(0, 0, 959, 639, 12, 11, 13, 255, filled=True)
     game_world.world[0][0].draw()
@@ -571,18 +608,21 @@ def draw():
     phase = ('추적 중 · ' + pursuit_phase) if pursuit.active else ('준비 ' + game_settings.clock(stage.preparation_remaining) if stage.can_prepare else '● 준비 종료')
     text(390, 622, f'{game_settings.LABELS[stage.difficulty]} · {phase}', 19,
          (255, 117, 108) if not stage.can_prepare else ((255, 159, 137) if stage.preparation_remaining <= 30 else (255, 231, 177)))
-    if surveillance.disabled_remaining > 0:
+    if surveillance.disabled_remaining > 0 and 'camera' in stage.observed_devices:
         text(24, 590, f'카메라 정지 {surveillance.disabled_remaining:.0f}초', 15, (153, 215, 188))
     if notice_timer > 0:
         text(280, 590, notice_text, 14, (249, 151, 145))
     if not investigation.active:
-        draw_rectangle(20, 95, 940, 121, 29, 23, 22, filled=True)
-        athlete_status = '수면 중' if stage.athlete_unavailable else '활동 중'
-        alarm_status = '경보 발생' if stage.alarm_active else ('점검 중' if stage.security_disabled else '작동 중')
-        photo_status = f'장비 점검 {stage.photographer_remaining:.0f}초' if stage.photographer_busy else '촬영 중'
-        text(28, 112, f'선수: {athlete_status}   |   금고 경보: {alarm_status}   |   사진작가: {photo_status}', 15, (255, 159, 137) if 0 < stage.photographer_remaining <= 10 else (238, 212, 177))
+        entries = _known_status_entries()
+        if entries or pursuit.active:
+            draw_rectangle(20, 95, 940, 121, 29, 23, 22, filled=True)
+        if entries:
+            warning = ('photographer' in stage.observed_npcs and 0 < stage.photographer_remaining <= 10)
+            text(28, 112, '   |   '.join(entries), 15, (255, 159, 137) if warning else (238, 212, 177))
         if pursuit.active:
-            text(825, 112, f'추적 {len(pursuit.pursuers)}명', 15, (249, 151, 145))
+            known = sum(n.character in stage.observed_npcs for n in pursuit.pursuers)
+            label = f'목격 추적 {known}명' if known else '주변 발소리'
+            text(805, 112, label, 15, (249, 151, 145))
         if stage.safe_open_remaining > 0:
             text(340, 480, f'금고 개방 중  {stage.safe_open_remaining:.1f}초', 19, (255, 151, 122))
     draw_rectangle(0, 0, 959, 93, 29, 23, 22, 255, filled=True)
