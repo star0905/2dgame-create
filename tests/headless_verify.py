@@ -707,13 +707,13 @@ for npc in play_mode.npcs[1:]:
 
 # Camera warning, repeated detection, public access, blindness behind furniture.
 from surveillance import Surveillance, sight_clear, WARNING_SECONDS
-from math import atan2
+from math import atan2, pi
 s = Stage(current_room='security_lobby')
 actor = Player(s)
 actor.x, actor.y = ROOMS['security_lobby'].point(620, 160)
 actor.held_item = 'knife'
 monitor = Surveillance()
-camera = monitor.cameras[0]
+camera = next(c for c in monitor.cameras if c.room == 'security_lobby')
 camera.sweep = 0
 camera.base_angle = atan2(actor.y - camera.y, actor.x - camera.x)
 assert camera.sees(actor)
@@ -743,16 +743,23 @@ assert camera.exposure == 0 and s.suspicion == 2
 room = ROOMS['security_lobby']
 assert not sight_clear('security_lobby', room.point(735, 245), room.point(220, 245))
 assert sight_clear('security_lobby', room.point(735, 340), room.point(220, 340))
-# The ordinary hall has no camera, even while carrying a knife in its former view.
-assert {c.room for c in monitor.cameras} == {'security_lobby', 'service'}
-s.current_room = 'hall'
-s.invulnerability_timer = 0
-actor.held_item = 'knife'
-actor.x, actor.y = ROOMS['hall'].point(840, 820)
-for _ in range(60):
-    s.update(.1)
-    monitor.update(.1, s, actor)
-assert s.suspicion == 2
+# The hall camera is restored at its original position and detects visible tools.
+assert {c.room for c in monitor.cameras} == {'hall', 'security_lobby', 'service'}
+hall_stage = Stage(current_room='hall')
+hall_actor = Player(hall_stage)
+hall_actor.held_item = 'knife'
+hall_actor.x, hall_actor.y = ROOMS['hall'].point(840, 820)
+hall_camera = next(c for c in monitor.cameras if c.room == 'hall')
+assert (hall_camera.x, hall_camera.y) == ROOMS['hall'].point(920, 745)
+assert hall_camera.base_angle == -pi / 2 and hall_camera.sweep == .8
+hall_camera.sweep = 0
+hall_camera.base_angle = atan2(hall_actor.y - hall_camera.y, hall_actor.x - hall_camera.x)
+assert hall_camera.sees(hall_actor)
+monitor.update(1, hall_stage, hall_actor)
+assert hall_stage.suspicion == 1
+hall_actor.held_item = None
+monitor.update(1, hall_stage, hall_actor)
+assert hall_stage.suspicion == 1 and hall_camera.exposure == 0
 # The staff-only corridor retains restricted-area detection for empty hands.
 s.current_room = 'service'
 s.security_disabled = True
@@ -1504,7 +1511,7 @@ assert st.suspicion == 3
 owner.can_see = lambda player: True
 actor.held_item = 'jewel'
 assert st.notice(owner, actor) is None and st.suspicion == 3
-print('PASS: owner knife approach/threat without suspicion, removed hall camera, restored lobby camera, robbery camera immunity and retained staff camera')
+print('PASS: owner knife approach/threat without suspicion, restored hall/lobby cameras, robbery camera immunity and retained staff camera')
 
 # Every preparation combination must start a playable robbery, with real obstacles.
 from itertools import product
@@ -1674,9 +1681,6 @@ athlete.visible = True
 hall_text = status_text()
 assert 'athlete' in st.observed_npcs and '선수: 수면 중' in hall_text
 assert '사진작가:' not in hall_text and '금고 경보:' not in hall_text
-assert 'camera' not in st.observed_devices
-st.current_room = 'security_lobby'
-status_text()
 assert 'camera' in st.observed_devices
 st.current_room = 'foyer'
 assert '선수: 수면 중' in status_text()  # Learned existence persists across rooms.
