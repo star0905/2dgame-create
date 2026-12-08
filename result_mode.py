@@ -5,6 +5,8 @@ from sdl2 import SDLK_ESCAPE, SDLK_r, SDLK_LEFT, SDLK_RIGHT
 from ui import text
 import game_framework
 from run_history import duration_text
+import game_settings
+from record_ui import draw_records
 
 SUSPICION_FAILURE = '이 정도로 의심을 쌓았다면 사건이 일어나지 않았을 겁니다.'
 
@@ -15,10 +17,13 @@ run_summary = None
 reconstruction = None
 show_evidence = False
 evidence_page = 0
+record_settings = None
 
 
-def configure(won, why, *, abandoned=False, summary=None, report=None):
+def configure(won, why, *, abandoned=False, summary=None, report=None, record_context=None):
     global victory, reason, withdrawal_ending, run_summary, reconstruction, show_evidence, evidence_page
+    global record_settings
+    record_settings = record_context or (game_settings.difficulty, game_settings.preparation_seconds)
     victory, reason, withdrawal_ending = bool(won), why, abandoned
     run_summary = None if abandoned else summary
     reconstruction = report if won and not abandoned else None
@@ -59,7 +64,7 @@ def draw_attempt_summary(framed=True):
         else:
             label = f'{run_summary.attempt}번의 시도 끝에 진실을 밝혔습니다.'
     else:
-        label = f'누적 게임오버 {run_summary.failures}회 · 다음은 {run_summary.failures + 1}번째 도전'
+        label = f'이번 사건 게임 오버 {run_summary.failures}회 · 다음은 {run_summary.failures + 1}번째 도전'
     text(110, 205, label, 20, (255, 224, 171))
     text(110, 170, f'이번 도전 {duration_text(run_summary.seconds)} · 누적 플레이 {duration_text(run_summary.total_seconds)}', 18, (211, 207, 192))
 
@@ -76,6 +81,8 @@ def draw():
         return
 
     draw_rectangle(0, 0, 959, 639, 12, 11, 13, 255, filled=True)
+    draw_records(90, 595, *(record_settings or
+                          (game_settings.difficulty, game_settings.preparation_seconds)))
     title = '사건 재현 성공' if victory else '사건 재현 실패'
     if victory and reconstruction is not None and not reconstruction.complete:
         title = '탈출 재현 성공'

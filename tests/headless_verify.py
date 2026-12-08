@@ -1900,11 +1900,15 @@ assert athlete not in play_mode.pursuit.pursuers
 # Real end/retry integration: two failures then success, without double counting.
 from run_history import RunHistory, duration_text
 tracked = RunHistory()
+from player_records import PlayerRecords, records
+prior_game_overs, prior_reconstructions = records.game_overs, records.reconstructions
 play_mode.history = tracked
 game_framework.change_mode(play_mode)
 tracked.update(12)
 play_mode._end(False, '검사용 실패')
 assert tracked.failures == 1 and result_mode.run_summary.attempt == 1
+assert records.game_overs == prior_game_overs + 1
+assert PlayerRecords(records.path).game_overs == records.game_overs
 result_mode.get_events = lambda: [SimpleNamespace(type=lib.SDL_KEYDOWN, key=sdl.SDLK_r)]
 result_mode.handle_events()
 assert tracked.failures == 1 and tracked.active and play_mode.npcs[1].visible
@@ -1921,6 +1925,18 @@ play_mode._end(True, '범인은 보석을 챙겨 현관으로 빠져나갔을 �
 summary = result_mode.run_summary
 assert summary.won and summary.failures == 2 and summary.attempt == 3
 assert summary.seconds == 30 and summary.total_seconds == 50
+assert records.game_overs == prior_game_overs + 2
+assert records.reconstructions == prior_reconstructions + 1
+assert records.best_time(*play_mode.attempt_settings) <= 30
+import record_ui
+record_lines = []
+original_record_text = record_ui.text
+record_ui.text = lambda x, y, value, *args: record_lines.append(value)
+result_mode.draw()
+assert any(f'전체 게임 오버 {records.game_overs}회' in line for line in record_lines)
+assert any('최단 재현' in line and '기록 없음' not in line for line in record_lines)
+record_lines.clear()
+record_ui.text = original_record_text
 lines = []
 original_result_text = result_mode.text
 result_mode.text = lambda x, y, value, *args: lines.append(value)
@@ -1930,6 +1946,7 @@ assert any('3번의 시도 끝에 진실을 밝혔습니다.' in line for line i
 assert any('00:30' in line and '00:50' in line for line in lines)
 play_mode._end(False, '중복 종료')
 assert tracked.failures == 0 and result_mode.run_summary is summary
+assert records.game_overs == prior_game_overs + 2
 # Starting after a successful ending begins a fresh series.
 result_mode.handle_events()
 assert tracked.failures == 0 and tracked.total_seconds == 0
@@ -1941,9 +1958,16 @@ result_mode.handle_events()
 play_mode.finish()
 assert tracked.failures == 0
 play_mode.init()
+before_withdrawal = records.path.read_bytes()
 play_mode._end(False, '포기', abandoned=True)
+assert records.path.read_bytes() == before_withdrawal
 assert tracked.failures == 0 and tracked.total_seconds == 0
 assert result_mode.run_summary is None
+record_lines.clear()
+record_ui.text = lambda x, y, value, *args: record_lines.append(value)
+result_mode.draw()
+record_ui.text = original_record_text
+assert not record_lines
 lines = []
 result_mode.text = lambda x, y, value, *args: lines.append(value)
 result_mode.draw()
