@@ -356,7 +356,7 @@ def update():
     if stage.exit_attempted:
         stage.exit_attempted = False
         if player.held_item == 'jewel':
-            _end(True, '보석을 확보하고 현장에서 탈출했습니다. 범인은 이후 별도의 수사로 체포되었습니다.')
+            _end(True, '범인은 주인을 위협해 금고를 열게 한 뒤, 보석을 챙겨 뒤쫓는 사람들을 피해 현관으로 빠져나갔을 겁니다. 아마 이런 순서로 범행이 진행되었을 것입니다.' if stage.robbery_triggered else '범인은 사람들의 눈을 피해 금고를 열고, 보석을 챙겨 현관으로 빠져나갔을 겁니다. 아마 이런 순서로 범행이 진행되었을 것입니다.')
         else:
             _end(False, '만약 범인에게 이럴 용기가 있었더라면 좋았을 텐데.', abandoned=True)
         return

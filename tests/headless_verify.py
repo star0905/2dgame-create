@@ -628,6 +628,23 @@ for destination in route:
     assert clear_segment('banquet', a, destination)
     a = destination
 
+# Capturing switches to failure; a legitimate exit still produces detective speech.
+chase = ready_robbery()
+chase.delay = 0
+captor = chase.pursuers[0]
+play_mode.stage.current_room = captor.room
+play_mode.player.x, play_mode.player.y = captor.x, captor.y
+play_mode.update()
+assert game_framework.current_mode is result_mode and not result_mode.victory
+assert '붙잡혔습니다' in result_mode.reason
+result_mode.draw()
+chase = ready_robbery()
+play_mode.stage.current_room = 'foyer'
+play_mode.player.x, play_mode.player.y = ROOMS['foyer'].point(233, 440)
+play_mode.stage.exit_attempted = True
+play_mode.update()
+assert result_mode.victory and '진행되었을 것입니다' in result_mode.reason
+result_mode.draw()
 # Retry and the code route keep study actors on their normal schedules.
 game_framework.change_mode(play_mode)
 play_mode.dialogue.pages = []
