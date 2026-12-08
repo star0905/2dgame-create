@@ -122,3 +122,13 @@ for i in range(10):
     play_mode.update()
 play_mode.finish()
 print('PASS: 8 RGBA sheets, 16 frames each, direction clipping, movement, interactions, stage branching, scene init/render')
+
+# Empty carpet beside the study chair is reachable, while the chair and desk
+# still block the player's feet.
+study = ROOMS['study']
+stage.current_room = 'study'
+assert stage.can_move(*study.point(213, 733))
+assert stage.can_move(*study.point(288, 733))
+assert not stage.can_move(*study.point(250, 737))
+assert not stage.can_move(*study.point(250, 786))
+
