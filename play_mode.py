@@ -1,5 +1,7 @@
 """Mansion case with a fixed camera for each room."""
 from math import hypot
+from phase_feedback import PhaseFeedback
+from music import music
 from safe_keypad import button_at, draw_keypad
 from investigation import Investigation, CaseFile, SceneRecord
 from pursuit import Pursuit
@@ -31,7 +33,7 @@ FACING_VECTORS = {'up': (0, 1), 'down': (0, -1), 'left': (-1, 0), 'right': (1, 0
 def init():
     global stage, player, npcs, items, props, message, input_code_mode, entered_code, msg_timer
     global notice_text, notice_timer, investigation, dialogue, pursuit, surveillance
-    global safe_feedback, hovered_safe_key
+    global safe_feedback, hovered_safe_key, ambience
     investigation = Investigation()
     pursuit = Pursuit()
     surveillance = Surveillance()
@@ -40,6 +42,7 @@ def init():
     game_world.clear()
     stage = Stage(preparation_remaining=float(game_settings.preparation_seconds),
                   difficulty=game_settings.difficulty)
+    ambience = PhaseFeedback(stage)
     game_world.add_object(MansionMap(stage), 0)
     player = Player(stage)
     npcs = [
@@ -84,6 +87,7 @@ def init():
 
 
 def finish():
+    music.stop()
     for npc in npcs:
         npc.brain.close()
     game_world.clear()
@@ -180,6 +184,7 @@ def _interact_npc(npc):
             # The threat is a separate game event, not a regular suspicion trigger.
             player.drop()
             stage.finish_preparation()
+            ambience.sync(stage)
             passed, explanation = stage.robbery_outcome()
             if passed:
                 _say('강도 이벤트 성공: ' + explanation, 10)
@@ -301,6 +306,7 @@ def _apply_safe_action(action):
             return
         if entered_code == DEMO_SAFE_CODE:
             stage.finish_preparation()
+            ambience.sync(stage)
             stage.safe_open = True
             input_code_mode = False
             entered_code = ''
@@ -403,6 +409,7 @@ def handle_events():
 def update():
     global msg_timer, notice_text, notice_timer
     dt = game_framework.frame_time
+    ambience.update(dt, stage)
     if dialogue.active:
         return
     if investigation.notebook or input_code_mode:
@@ -429,6 +436,7 @@ def update():
     was_preparing = stage.can_prepare
     photographer_was_busy = stage.photographer_busy
     stage.update(dt)
+    ambience.sync(stage)
     if photographer_was_busy and not stage.photographer_busy and not pursuit.active:
         _resume_photographer()
         _say('사진작가가 장비 점검을 마치고 연회장으로 돌아옵니다.', 6)
@@ -483,6 +491,7 @@ def draw():
                 continue  # The background door and its caption already show this prop.
             obj.draw()
 
+    ambience.draw(stage.room)
     for door in stage.room.doors:
         x, y = door.caption_position(stage.room)
         restricted = door.target in ('vault', 'security_lobby', 'security_room') and stage.vault_restricted
@@ -501,9 +510,9 @@ def draw():
     text(24, 624, f'{period}  ·  {stage.room.label}', 22, (255, 243, 207))
     text(765, 623, f'의심도  {stage.suspicion} / 4', 19,
          (249, 151, 154) if stage.suspicion >= 3 else (253, 240, 190))
-    phase = '추적 중 · 탈출' if pursuit.active else ('준비 ' + game_settings.clock(stage.preparation_remaining) if stage.can_prepare else '준비 종료')
+    phase = '추적 중 · 탈출' if pursuit.active else ('준비 ' + game_settings.clock(stage.preparation_remaining) if stage.can_prepare else '● 준비 종료')
     text(390, 622, f'{game_settings.LABELS[stage.difficulty]} · {phase}', 19,
-         (255, 159, 137) if stage.can_prepare and stage.preparation_remaining <= 30 else (255, 231, 177))
+         (255, 117, 108) if not stage.can_prepare else ((255, 159, 137) if stage.preparation_remaining <= 30 else (255, 231, 177)))
     if surveillance.disabled_remaining > 0:
         text(24, 590, f'카메라 정지 {surveillance.disabled_remaining:.0f}초', 15, (153, 215, 188))
     if notice_timer > 0:

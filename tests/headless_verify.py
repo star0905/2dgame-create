@@ -1298,3 +1298,68 @@ assert play_mode._nearest_interactable().name == 'work_door_study'
 press(sdl.SDLK_e)
 assert play_mode.stage.service_discovered
 print('PASS: top kitchen gate at full width, left-to-right staff corridor, study-left entrance and relocated E discovery')
+
+# Exact phase transitions and audio lifecycle using a recording mixer substitute.
+from music import music, MusicBus
+class TestMusic:
+    def __init__(self, path):
+        assert Path(path).is_file()
+        self.path = Path(path).stem
+        self.starts = self.stops = 0
+        self.volume = 0
+    def repeat_play(self): self.starts += 1
+    def set_volume(self, value):
+        assert 0 <= value <= 128
+        self.volume = value
+    def stop(self): self.stops += 1
+music.shutdown()
+lib.load_music = TestMusic
+music.available = True
+game_settings.music_muted = False
+game_settings.music_volume = 56
+game_framework.change_mode(play_mode)
+play_mode.dialogue.pages = []
+assert music.current == 'calm' and music.cache['calm'].starts == 1
+assert not play_mode.ambience.ended and not play_mode.ambience.banner_remaining
+play_mode.stage.preparation_remaining = .01
+game_framework.frame_time = .05
+play_mode.update()
+assert play_mode.ambience.ended and play_mode.ambience.banner_remaining > 0
+assert music.target == 'urgent' and not play_mode.stage.robbery_triggered
+for _ in range(20): play_mode.update()
+assert music.current == 'urgent' and music.cache['urgent'].starts == 1
+assert music.cache['calm'].stops == 1
+starts = music.cache['urgent'].starts
+for _ in range(10): play_mode.update()
+assert music.cache['urgent'].starts == starts
+play_mode.dialogue.start((('상황', '대화 중에도 음악 설정은 사용할 수 있다.'),))
+before = play_mode.stage.preparation_remaining
+assert music.handle_key(ord('m')) and music.cache['urgent'].volume == 0
+for _ in range(30): music.handle_key(ord('+'))
+assert game_settings.music_volume == 128
+for _ in range(40): music.handle_key(ord('-'))
+assert game_settings.music_volume == 0
+music.handle_key(ord('m'))
+game_settings.music_volume = 56
+play_mode.update()
+assert play_mode.stage.preparation_remaining == before
+import result_mode
+game_framework.change_mode(result_mode)
+assert music.current is None
+calm_starts = music.cache['calm'].starts
+game_framework.change_mode(play_mode)
+assert music.current == 'calm' and music.cache['calm'].starts == calm_starts + 1
+assert not play_mode.ambience.ended and play_mode.ambience.banner_remaining == 0
+# A manually finished preparation (safe-code success) uses the same presentation.
+play_mode.entered_code = '1125'
+play_mode._apply_safe_action('confirm')
+assert play_mode.ambience.ended and music.target == 'urgent'
+# Failed/missing audio hardware does not break the game or visual state.
+def no_device(path): raise OSError('No audio device')
+lib.load_music = no_device
+silent = MusicBus()
+silent.select('calm', immediate=True)
+silent.update(.5)
+assert not silent.available and silent.current is None
+lib.load_music = TestMusic
+print('PASS: calm/urgent fade, single expiry transition, early finish, mute/volume, pause, ending/retry and no-device fallback')
