@@ -112,7 +112,7 @@ class Stage:
                     self.service_used = True
                 self.current_room = door.target
                 player.x, player.y = self.room.point(*door.arrival)
-                if self.robbery_triggered:
+                if self.robbery_triggered or self.jewel_witnessed:
                     self.capture_grace = DOOR_ESCAPE_GRACE
                 return True
         return False
@@ -123,7 +123,7 @@ class Stage:
 
     def hazard_of(self, player):
         # Once the threat starts, capture replaces stealth suspicion.
-        if self.robbery_triggered:
+        if self.robbery_triggered or self.jewel_witnessed:
             return None
         # A visitor is not suspicious just for being visible.
         if player.held_item == 'jewel':

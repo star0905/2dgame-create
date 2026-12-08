@@ -100,6 +100,40 @@ class Pursuit:
         self.replan = {}
         self.crossing_grace = {}
 
+    def _add(self, npc):
+        if not npc.visible or not npc.working or npc.sleeping or npc in self.pursuers:
+            return False
+        npc.pursuing = True
+        self.pursuers.append(npc)
+        self.routes[npc] = []
+        self.replan[npc] = 0.0
+        self.crossing_grace[npc] = 1.5 if self.active else 0.0
+        if not self.active:
+            self.active = True
+            self.delay = 1.5
+        return True
+
+    def observe_jewel(self, stage, player, npcs):
+        """Only eyewitnesses join a quiet theft; seeing through a wall is impossible."""
+        if stage.robbery_triggered or player.held_item != 'jewel':
+            return None
+        notice = None
+        was_active = self.active
+        for npc in npcs:
+            if (npc.room != stage.current_room or npc.sleeping or not npc.visible or
+                    not npc.working or (npc.character == 'photographer' and stage.photographer_busy)):
+                continue
+            if not npc.can_see(player):
+                continue
+            stage.jewel_witnessed = True
+            stage.jewel_witnesses.add(npc.character)
+            stage.observe_npc(npc.character)
+            if self._add(npc):
+                if not was_active:
+                    self.crossing_grace[npc] = 0.0
+                notice = f'{npc.display_name}이 보석을 목격하고 뒤쫓아옵니다!'
+        return notice
+
     def start(self, stage, npcs):
         # Refresh participants as temporary preparation effects expire.
         if not stage.robbery_triggered:
@@ -110,17 +144,10 @@ class Pursuit:
             joins = ((role == 'athlete' and not stage.athlete_unavailable) or
                      (role == 'photographer' and not stage.photographer_busy) or
                      (role in ('it_expert', 'planner') and (stage.alarm_active or stage.jewel_taken)))
-            if not joins or not npc.visible or npc.sleeping or npc in self.pursuers:
+            if not joins:
                 continue
-            npc.pursuing = True
-            npc.working = True
-            self.pursuers.append(npc)
-            self.routes[npc] = []
-            self.replan[npc] = 0.0
-            self.crossing_grace[npc] = 1.5 if self.active else 0.0
-        if self.pursuers and not self.active:
-            self.active = True
-            self.delay = 1.5
+            if self._add(npc) and not was_active:
+                self.crossing_grace[npc] = 0.0
         return self.active and not was_active
 
     def update(self, dt, stage, player):

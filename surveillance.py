@@ -95,7 +95,7 @@ class Surveillance:
             camera.time += dt
             danger = (player.held_item in ('knife', 'jewel') or
                       stage.current_room in ('security_lobby', 'security_room', 'vault', 'service'))
-            if (stage.robbery_triggered or self.disabled_remaining > 0 or
+            if (stage.robbery_triggered or stage.jewel_witnessed or self.disabled_remaining > 0 or
                     camera.room != stage.current_room or
                     not danger or not camera.sees(player)):
                 camera.exposure = 0.0

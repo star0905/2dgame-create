@@ -33,7 +33,7 @@ class CanChase(NPCNode):
     def update(self):
         b = self.brain
         allowed = (b.pursuit is not None and b.pursuit.active and b.pursuit.delay <= 0
-                   and b.stage is not None and b.stage.robbery_triggered
+                   and b.stage is not None and (b.stage.robbery_triggered or b.stage.jewel_witnessed)
                    and self.npc in b.pursuit.pursuers and self.npc.pursuing
                    and self.npc.visible)
         return Status.SUCCESS if allowed else Status.FAILURE
@@ -214,7 +214,7 @@ class NPCBrain:
         follow = Sequence('Follow Across Rooms', memory=False, children=[
             SetChaseTarget(self), MoveToChaseTarget(self), EnterChaseDoor(self)])
         chase = Sequence('Chase', memory=False, children=[
-            CanChase('Robbery Pursuit Active?', self),
+            CanChase('Robbery or Witness Pursuit Active?', self),
             Selector('Capture or Follow', memory=False, children=[capture, follow])])
         patrol = Sequence('Patrol', memory=True, children=[
             HasPatrol('Has Patrol Route?', self), SetPatrolLocation(self),

@@ -540,7 +540,7 @@ def update():
     ambience.sync(stage)
     if not safe_was_open and stage.safe_open and stage.robbery_triggered:
         _say('금고가 열렸습니다. [E]로 보석을 가져갈 수 있습니다.', 8)
-    if photographer_was_busy and not stage.photographer_busy and not pursuit.active:
+    if photographer_was_busy and not stage.photographer_busy and not stage.robbery_triggered:
         _resume_photographer()
         if 'photographer' in stage.observed_npcs:
             _say(scene('PHOTOGRAPHER_RETURN')[0][1], 6)
@@ -553,6 +553,10 @@ def update():
     notice_timer = max(0, notice_timer - dt)
     if stage.current_room != room_before:
         notice_timer = 0
+    witness_notice = pursuit.observe_jewel(stage, player, npcs)
+    if witness_notice:
+        _say(witness_notice, 8)
+        notice_text, notice_timer = witness_notice, 4
     if stage.exit_attempted:
         stage.exit_attempted = False
         if player.held_item == 'jewel':
@@ -629,6 +633,8 @@ def draw():
     text(765, 623, f'의심도  {stage.suspicion} / 4', 19,
          (249, 151, 154) if stage.suspicion >= 3 else (253, 240, 190))
     pursuit_phase = '개방 대기' if stage.safe_open_remaining > 0 else ('보석 확보' if not stage.jewel_taken else '탈출')
+    if stage.jewel_witnessed and not stage.robbery_triggered:
+        pursuit_phase = '보석 목격 · 탈출'
     phase = ('추적 중 · ' + pursuit_phase) if pursuit.active else ('준비 ' + game_settings.clock(stage.preparation_remaining) if stage.can_prepare else '● 준비 종료')
     text(390, 622, f'{game_settings.LABELS[stage.difficulty]} · {phase}', 19,
          (255, 117, 108) if not stage.can_prepare else ((255, 159, 137) if stage.preparation_remaining <= 30 else (255, 231, 177)))

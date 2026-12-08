@@ -262,9 +262,10 @@ play_mode.update()
 assert play_mode.stage.suspicion == 2
 assert play_mode.player.pickup('jewel')
 play_mode.update()
-assert game_framework.current_mode is result_mode
-assert not result_mode.victory and not result_mode.withdrawal_ending
-print('PASS: repeated witnessing, breaking line of sight, alarm bypass and jewel penalty')
+assert game_framework.current_mode is play_mode
+assert play_mode.stage.jewel_witnessed and guard in play_mode.pursuit.pursuers
+assert play_mode.stage.suspicion == 2
+print('PASS: repeated witnessing, breaking line of sight, alarm bypass and jewel eyewitness pursuit')
 
 # Pick up case files while holding an ordinary item. Investigations spend
 # a charge once per room, freeze the reconstruction, and preserve its state.
@@ -2186,3 +2187,130 @@ result_mode.draw()
 result_mode.configure(False, '검사용 실패')
 assert result_mode.reconstruction is None and not result_mode.show_evidence
 
+def quiet_theft():
+    game_settings.select_difficulty('normal')
+    game_framework.change_mode(play_mode)
+    play_mode.dialogue.pages = []
+    st, actor = play_mode.stage, play_mode.player
+    st.current_room = 'hall'
+    st.safe_open = st.jewel_taken = True
+    st.finish_preparation()
+    actor.held_item = 'jewel'
+    for npc in play_mode.npcs:
+        npc.visible = False
+    return st, actor
+
+st, actor = quiet_theft()
+guard = next(n for n in play_mode.npcs if n.character == 'athlete')
+guard.set_patrol([])
+guard.move_to_room('hall', [(650, 800)])
+guard.sprite.set_facing('right');guard.visible = True
+actor.x, actor.y = guard.x + 15, guard.y
+st.suspicion, st.invulnerability_timer = 3, 2.5
+game_framework.frame_time = 1 / 60
+play_mode.update()
+assert game_framework.current_mode is play_mode  # A reaction window, not instant death.
+assert st.jewel_witnessed and st.jewel_witnesses == {'athlete'}
+assert not st.robbery_triggered and not st.alarm_active and st.suspicion == 3
+assert play_mode.pursuit.pursuers == [guard]
+delay = play_mode.pursuit.delay
+play_mode.update()
+assert play_mode.pursuit.delay < delay  # Repeated seeing does not reset pursuit.
+# More NPCs join only when they actually witness the jewel, even during cooldown.
+chef = next(n for n in play_mode.npcs if n.character == 'chef')
+chef.set_patrol([]);chef.move_to_room('hall', [(650, 800)])
+chef.visible = True;chef.sprite.set_facing('right')
+play_mode.update()
+assert set(st.jewel_witnesses) == {'athlete', 'chef'}
+assert set(play_mode.pursuit.pursuers) == {guard, chef}
+assert not any(n.pursuing for n in play_mode.npcs if n not in (guard, chef))
+# Dropping the jewel cannot erase eyewitnesses or cancel an active chase.
+actor.drop()
+assert play_mode.pursuit.observe_jewel(st, actor, play_mode.npcs) is None
+assert play_mode.pursuit.active and st.jewel_witnessed
+door = next(d for d in st.room.doors if d.target == 'banquet')
+actor.x, actor.y = st.room.point(*door.point)
+assert st.cross_door(actor, *door.direction) and st.capture_grace == 1
+# A persistent eyewitness can follow through doors and eventually capture.
+actor.keys.clear()
+actor.x, actor.y = ROOMS['foyer'].point(233, 357)
+st.current_room = 'foyer'
+captor = None
+for _ in range(900):
+    st.update(.05)
+    captor = play_mode.pursuit.update(.05, st, actor)
+    if captor: break
+assert captor in (guard, chef)
+
+# No witness through a shelf, behind the NPC, while asleep, or during inspection.
+for mode in ('normal', 'hard'):
+    st = Stage(current_room='service', difficulty=mode)
+    actor = Player(st);actor.held_item = 'jewel'
+    observer = NPC('photographer', 'observer', 'service', [(250, 180)], difficulty=mode)
+    observer.sprite.set_facing('right')
+    actor.x, actor.y = ROOMS['service'].point(370, 180)
+    chase = Pursuit()
+    assert chase.observe_jewel(st, actor, [observer]) is None and not chase.active
+    observer.move_to_room('hall', [(650, 800)]);st.current_room = 'hall'
+    actor.x, actor.y = observer.x - 50, observer.y
+    assert chase.observe_jewel(st, actor, [observer]) is None
+    actor.x = observer.x + 50
+    observer.sleeping = True
+    assert chase.observe_jewel(st, actor, [observer]) is None
+    observer.sleeping = False;st.photographer_busy = True
+    assert chase.observe_jewel(st, actor, [observer]) is None
+    st.photographer_busy = False;observer.visible = False
+    assert chase.observe_jewel(st, actor, [observer]) is None
+    observer.visible = True;observer.room = 'kitchen'
+    assert chase.observe_jewel(st, actor, [observer]) is None
+    observer.room = 'hall'
+    assert chase.observe_jewel(st, actor, [observer]) is not None and observer.pursuing
+    observer.brain.close()
+
+# The exposed-code ending reports exposure; the next attempt clears all witnesses.
+st, actor = quiet_theft()
+st.jewel_witnessed = True;st.jewel_witnesses.add('athlete')
+st.current_room = 'foyer';st.exit_attempted = True
+play_mode.update()
+assert result_mode.victory and '목격당' in result_mode.reason
+assert result_mode.reconstruction.route == '잠입 후 발각'
+game_framework.change_mode(play_mode)
+assert not play_mode.stage.jewel_witnessed and not play_mode.stage.jewel_witnesses
+assert not play_mode.pursuit.active and not play_mode.investigation.records
+# Leading zeros and changing the case date affect the real keypad, not just text.
+play_mode.dialogue.pages = []
+play_mode.stage.case = CaseScenario(1, 9)
+play_mode.investigation = Investigation(play_mode.stage.case)
+play_mode.stage.current_room = 'vault'
+safe = next(prop for prop in play_mode.props if prop.name == 'safe')
+play_mode._interact_prop(safe)
+play_mode.dialogue.pages = []
+for digit in '1125': play_mode._apply_safe_action(digit)
+play_mode._apply_safe_action('confirm')
+assert not play_mode.stage.safe_open and play_mode.safe_feedback
+for digit in '0109': play_mode._apply_safe_action(digit)
+play_mode._apply_safe_action('confirm')
+assert play_mode.stage.safe_open
+
+# A camera recording is not an NPC eyewitness and cannot recruit distant people.
+st = Stage(current_room='hall')
+actor = Player(st);actor.held_item = 'jewel'
+cameras = Surveillance()
+for camera in cameras.cameras: camera.sees = lambda player: True
+cameras.update(1.1, st, actor)
+assert st.suspicion == 1 and not st.jewel_witnessed
+assert not Pursuit().active
+
+# A busy photographer still returns to ordinary patrol during someone else's chase.
+st, actor = quiet_theft()
+st.jewel_witnessed = True
+guard = play_mode.npcs[1];guard.visible = True
+play_mode.pursuit._add(guard)
+photo = play_mode.npcs[4]
+photo.set_patrol([('hall', (920, 790), 45)])
+st.photographer_busy, st.photographer_remaining = True, .01
+game_framework.frame_time = .05
+play_mode.update()
+assert not st.photographer_busy and photo.patrol == play_mode._patrol_for('photographer')
+assert photo not in play_mode.pursuit.pursuers
+print('PASS: case-specific codes/documents and retry stability, evidence/action ending reports, paging, quiet-theft eyewitness-only chase, reaction grace, cover, drop persistence and reset')
