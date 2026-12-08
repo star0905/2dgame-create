@@ -2,6 +2,7 @@
 from math import hypot
 from investigation import Investigation, CaseFile
 from pursuit import Pursuit
+from surveillance import Surveillance
 from dialogue import (Dialogue, WELCOME, ATHLETE_REQUEST, ATHLETE_DRINK,
                       ATHLETE_SLEEP, ATHLETE_TESTIMONY, SECURITY)
 from pico2d import clear_canvas, update_canvas, get_events, draw_rectangle, SDL_KEYDOWN, SDL_QUIT
@@ -26,9 +27,10 @@ FACING_VECTORS = {'up': (0, 1), 'down': (0, -1), 'left': (-1, 0), 'right': (1, 0
 
 def init():
     global stage, player, npcs, items, props, message, input_code_mode, entered_code, msg_timer
-    global notice_text, notice_timer, investigation, dialogue, pursuit
+    global notice_text, notice_timer, investigation, dialogue, pursuit, surveillance
     investigation = Investigation()
     pursuit = Pursuit()
+    surveillance = Surveillance()
     dialogue = Dialogue()
     dialogue.start(WELCOME)
     game_world.clear()
@@ -61,6 +63,7 @@ def init():
         FixedProp('safe', 'vault', *ROOMS['vault'].point(1231, 734), '금고'),
         FixedProp('alarm', 'vault', *ROOMS['vault'].point(1419, 764), '경보 장치'),
         FixedProp('cake', 'banquet', *ROOMS['banquet'].point(910, 300), '케이크'),
+        FixedProp('camera_console', 'security_room', *ROOMS['security_room'].point(575, 190), '카메라 점검 단말'),
     ]
     for obj in npcs + [player]:
         game_world.add_object(obj, 1)
@@ -193,6 +196,12 @@ def _interact_prop(prop):
             entered_code = ''
             player.keys.clear()
             _say('금고 비밀번호 4자리를 입력하고 Enter를 누르세요. 단서는 저택 안에 있습니다.')
+    elif prop.name == 'camera_console':
+        if stage.can_prepare:
+            surveillance.disable()
+            _say('감시 카메라가 45초 동안 정지합니다. 금고 경보와는 별개입니다.', 8)
+        else:
+            _say('준비가 끝나 카메라 점검 설정을 바꿀 수 없습니다.', 5)
     elif prop.name == 'alarm':
         _say('전자 보안 장치: 보안실과 경비 구역을 오가는 전문가에게 물어보자.')
     elif prop.name == 'cake':
@@ -376,6 +385,12 @@ def update():
         else:
             _end(False, '만약 범인에게 이럴 용기가 있었더라면 좋았을 텐데.', abandoned=True)
         return
+    camera_notice = surveillance.update(dt, stage, player)
+    if camera_notice:
+        notice_text, notice_timer = camera_notice, 4
+    if stage.suspicion >= 4:
+        _end(False, '감시 기록으로 의심도가 최대치에 도달했습니다.')
+        return
     captor = pursuit.update(dt, stage, player)
     if captor is not None:
         _end(False, f'{captor.display_name}에게 붙잡혔습니다. 이 동선이었다면 범인은 현관에 도착하지 못했겠군요. 다른 탈출 방법을 생각해 봐야겠습니다.')
@@ -400,6 +415,7 @@ def draw():
     if investigation.active:
         investigation.draw_scene(stage.current_room)
     else:
+        surveillance.draw(stage.current_room)
         for obj in sorted(objects + [player], key=lambda actor: actor.y, reverse=True):
             obj.draw()
 
@@ -422,6 +438,8 @@ def draw():
     phase = '추적 중 · 탈출' if pursuit.active else ('준비 ' + game_settings.clock(stage.preparation_remaining) if stage.can_prepare else '준비 종료')
     text(390, 622, f'{game_settings.LABELS[stage.difficulty]} · {phase}', 19,
          (255, 159, 137) if stage.can_prepare and stage.preparation_remaining <= 30 else (255, 231, 177))
+    if surveillance.disabled_remaining > 0:
+        text(24, 590, f'카메라 정지 {surveillance.disabled_remaining:.0f}초', 15, (153, 215, 188))
     if notice_timer > 0:
         text(280, 590, notice_text, 14, (249, 151, 145))
     draw_rectangle(0, 0, 959, 93, 29, 23, 22, 255, filled=True)

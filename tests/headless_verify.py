@@ -697,6 +697,81 @@ for npc in play_mode.npcs[1:]:
     assert {stop[0] for stop in npc.patrol} <= visited, (npc.character, visited)
     assert paused, npc.character
 
+# Camera warning, repeated detection, public access, blindness behind furniture.
+from surveillance import Surveillance, sight_clear, WARNING_SECONDS
+from math import atan2
+s = Stage(current_room='hall')
+actor = Player(s)
+actor.x, actor.y = ROOMS['hall'].point(840, 820)
+actor.held_item = 'knife'
+monitor = Surveillance()
+camera = monitor.cameras[0]
+camera.sweep = 0
+camera.base_angle = atan2(actor.y - camera.y, actor.x - camera.x)
+assert camera.sees(actor)
+monitor.update(0.5, s, actor)
+assert s.suspicion == 0 and camera.exposure == 0.5
+monitor.update(0.5, s, actor)
+assert s.suspicion == 1
+s.update(2.5)
+monitor.update(0.01, s, actor)
+assert s.suspicion == 2
+# Ordinary guests under the corridor camera incur no suspicion.
+actor.held_item = None
+monitor.update(2, s, actor)
+assert s.suspicion == 2 and camera.exposure == 0
+# Brief exposure can be escaped before it produces any penalty.
+actor.held_item = 'knife'
+s.invulnerability_timer = 0
+monitor.update(0.5, s, actor)
+camera.base_angle += 3.14
+monitor.update(0.1, s, actor)
+assert camera.exposure == 0 and s.suspicion == 2
+# The central lobby pillar is both cover and a collision obstacle.
+room = ROOMS['security_lobby']
+assert not sight_clear('security_lobby', room.point(735, 245), room.point(220, 245))
+assert sight_clear('security_lobby', room.point(735, 340), room.point(220, 340))
+# Restricted-area detection does not depend on knife/jewel or alarm bypass.
+s.current_room = 'security_lobby'
+s.security_disabled = True
+actor.held_item = None
+actor.x, actor.y = room.point(620, 160)
+camera = monitor.cameras[1]
+camera.sweep = 0
+camera.base_angle = atan2(actor.y - camera.y, actor.x - camera.x)
+s.invulnerability_timer = 0
+monitor.update(1, s, actor)
+assert s.suspicion == 3
+monitor.disable()
+remaining = monitor.disabled_remaining
+monitor.update(2, s, actor)
+assert s.suspicion == 3 and monitor.disabled_remaining == remaining - 2
+assert all(c.exposure == 0 for c in monitor.cameras)
+
+# Expert only bypasses the alarm; the separate console stops cameras temporarily.
+game_framework.change_mode(play_mode)
+play_mode.dialogue.pages = []
+expert = play_mode.npcs[2]
+play_mode._interact_npc(expert)
+assert play_mode.stage.security_disabled and play_mode.surveillance.disabled_remaining == 0
+play_mode.dialogue.pages = []
+console = next(p for p in play_mode.props if p.name == 'camera_console')
+play_mode.stage.current_room = console.room
+play_mode.player.x, play_mode.player.y = console.x, console.y
+press(sdl.SDLK_e)
+assert play_mode.surveillance.disabled_remaining == 45
+# Notebook/aftermath/dialogue pause camera movement and shutdown timer alike.
+play_mode.investigation.notebook = True
+old_angle = play_mode.surveillance.cameras[0].angle
+play_mode.update()
+assert play_mode.surveillance.disabled_remaining == 45
+assert play_mode.surveillance.cameras[0].angle == old_angle
+play_mode.investigation.notebook = False
+play_mode.stage.finish_preparation()
+play_mode.surveillance.disabled_remaining = 0
+press(sdl.SDLK_e)
+assert play_mode.surveillance.disabled_remaining == 0
+
 # Photographer returns to their normal route after the diversion expires.
 game_framework.change_mode(play_mode)
 play_mode.dialogue.pages = []
@@ -711,3 +786,8 @@ assert play_mode.npcs[4].patrol and play_mode.npcs[4].patrol[0][0] == 'banquet'
 for name in ROOMS:
     play_mode.stage.current_room = name
     play_mode.draw()
+# Restart clears camera alert, shutdown timer and new NPC states.
+game_framework.change_mode(play_mode)
+assert play_mode.surveillance.disabled_remaining == 0
+assert all(c.exposure == 0 for c in play_mode.surveillance.cameras)
+print('PASS: nine-room loop, reciprocal doors, multi-room patrols, camera warning/occlusion/cooldown, independent console, pause and reset')
