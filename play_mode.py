@@ -57,7 +57,7 @@ def init():
     npcs[5].set_patrol([('banquet', (585, 220), 4), ('study', (350, 820), 5)])
     items = [
         WorldItem('knife', 'kitchen', *ROOMS['kitchen'].point(1260, 372),
-                  display_position=ROOMS['kitchen'].point(1260, 313)),
+                  display_position=ROOMS['kitchen'].point(1260, 296)),
         WorldItem('sleeping_pills', 'study', *ROOMS['study'].point(332, 786),
                   display_position=ROOMS['study'].point(285, 782)),
         WorldItem('coffee', 'banquet', *ROOMS['banquet'].point(994, 270),
@@ -67,8 +67,8 @@ def init():
         FixedProp('safe', 'vault', *ROOMS['vault'].point(1231, 734), '금고'),
         FixedProp('alarm', 'vault', *ROOMS['vault'].point(1419, 764), '경보 장치'),
         FixedProp('cake', 'banquet', *ROOMS['banquet'].point(910, 300), '케이크'),
-        FixedProp('work_door_kitchen', 'kitchen', *ROOMS['kitchen'].point(1125, 350), '작업용 문'),
-        FixedProp('work_door_study', 'study', *ROOMS['study'].point(424, 840), '보조문'),
+        FixedProp('work_door_kitchen', 'kitchen', *ROOMS['kitchen'].point(1300, 179), '작업용 문'),
+        FixedProp('work_door_study', 'study', *ROOMS['study'].point(65, 840), '보조문'),
         FixedProp('camera_console', 'security_room', *ROOMS['security_room'].point(575, 190), '카메라 점검 단말'),
     ]
     for obj in npcs + [player]:
