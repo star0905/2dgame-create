@@ -1,5 +1,6 @@
 """Mansion case with a fixed camera for each room."""
 from math import hypot
+from interaction import interaction_position
 from phase_feedback import PhaseFeedback
 from music import music
 from safe_keypad import button_at, draw_keypad
@@ -27,13 +28,16 @@ from ui import text
 # Opening-event month/day inferred from ordinary records; entered manually.
 DEMO_SAFE_CODE = '1125'
 INTERACT_RANGE = 74
+interaction_choice = 0
+interaction_context = None
 FACING_VECTORS = {'up': (0, 1), 'down': (0, -1), 'left': (-1, 0), 'right': (1, 0)}
 
 
 def init():
     global stage, player, npcs, items, props, message, input_code_mode, entered_code, msg_timer
     global notice_text, notice_timer, investigation, dialogue, pursuit, surveillance
-    global safe_feedback, hovered_safe_key, ambience
+    global safe_feedback, hovered_safe_key, ambience, interaction_choice, interaction_context
+    interaction_choice, interaction_context = 0, None
     investigation = Investigation()
     pursuit = Pursuit()
     surveillance = Surveillance()
@@ -60,11 +64,14 @@ def init():
     npcs[5].set_patrol([('banquet', (585, 220), 4), ('study', (350, 820), 5)])
     items = [
         WorldItem('knife', 'kitchen', *ROOMS['kitchen'].point(1260, 372),
-                  display_position=ROOMS['kitchen'].point(1260, 296)),
+                  display_position=ROOMS['kitchen'].point(1260, 296),
+                  interaction_surface=(1221, 308, 1320, 356)),
         WorldItem('sleeping_pills', 'study', *ROOMS['study'].point(332, 786),
-                  display_position=ROOMS['study'].point(285, 782)),
+                  display_position=ROOMS['study'].point(285, 782),
+                  interaction_surface=(193, 751, 311, 824)),
         WorldItem('coffee', 'banquet', *ROOMS['banquet'].point(994, 270),
-                  display_position=ROOMS['banquet'].point(993, 217)),
+                  display_position=ROOMS['banquet'].point(993, 217),
+                  interaction_surface=(965, 220, 1021, 254)),
     ]
     props = [
         FixedProp('safe', 'vault', *ROOMS['vault'].point(1231, 734), '금고'),
@@ -109,22 +116,46 @@ def _end(won, reason, *, abandoned=False):
     game_framework.change_mode(result_mode)
 
 
-def _nearest_interactable():
+def _interaction_candidates():
     facing_x, facing_y = FACING_VECTORS[player.sprite.facing]
     candidates = []
     for obj in npcs + items + props + investigation.files + investigation.documents:
         if obj.room != stage.current_room or not obj.visible:
             continue
-        target_x, target_y = (obj.interaction_position(player.x, player.y)
-                              if isinstance(obj, SceneRecord) else (obj.x, obj.y))
+        target_x, target_y = interaction_position(obj, player.x, player.y)
         dx, dy = target_x - player.x, target_y - player.y
         distance = hypot(dx, dy)
         if distance <= INTERACT_RANGE:
             # A modest preference for facing the target helps with nearby
             # objects without making interactions depend on an exact angle.
             alignment = (dx * facing_x + dy * facing_y) / max(1, distance)
-            candidates.append((distance - 16 * alignment, obj))
-    return min(candidates, key=lambda candidate: candidate[0])[1] if candidates else None
+            score = distance - 16 * alignment
+            if getattr(obj, 'interaction_surface', None) is not None:
+                visible = getattr(obj, 'display_position', None)
+                if visible is None:
+                    visible = (getattr(obj, 'display_x', obj.x), getattr(obj, 'display_y', obj.y))
+                # Several objects may share one table: prefer the visible item nearby.
+                score += min(14, .1 * hypot(visible[0] - player.x, visible[1] - player.y))
+            candidates.append((score, obj))
+    return [candidate[1] for candidate in sorted(candidates, key=lambda candidate: candidate[0])]
+
+
+def _nearest_interactable():
+    global interaction_choice, interaction_context
+    candidates = _interaction_candidates()
+    context = (stage.current_room, round(player.x / 8), round(player.y / 8),
+               player.sprite.facing, tuple(id(obj) for obj in candidates))
+    if context != interaction_context:
+        interaction_choice, interaction_context = 0, context
+    return candidates[interaction_choice % len(candidates)] if candidates else None
+
+
+def _cycle_interactable():
+    global interaction_choice
+    _nearest_interactable()
+    candidates = _interaction_candidates()
+    if candidates:
+        interaction_choice = (interaction_choice + 1) % len(candidates)
 
 
 def _interaction_hint(target):
@@ -391,6 +422,9 @@ def handle_events():
         if input_code_mode:
             _handle_safe_input(event)
             continue
+        if event.type == SDL_KEYDOWN and event.key == 9:  # SDL Tab
+            _cycle_interactable()
+            continue
         player.handle_event(event)
         if event.type == SDL_KEYDOWN:
             if event.key == ord('h'):
@@ -503,7 +537,16 @@ def draw():
                 continue  # The background door and its caption already show this prop.
             obj.draw()
 
-    ambience.draw(stage.room)
+    if not investigation.active:
+        target = _nearest_interactable()
+        if isinstance(target, (WorldItem, SceneRecord)):
+            display = getattr(target, 'display_position', None)
+            if display is None:
+                display = ((target.display_x, target.display_y + 11) if isinstance(target, SceneRecord)
+                           else (target.x, target.y + 12))
+            x, y = map(int, display)
+            draw_rectangle(x - 20, y - 20, x + 20, y + 20, 237, 204, 123)
+        ambience.draw(stage.room)
     for door in stage.room.doors:
         x, y = door.caption_position(stage.room)
         restricted = door.target in ('vault', 'security_lobby', 'security_room') and stage.vault_restricted
@@ -546,7 +589,10 @@ def draw():
     if not input_code_mode and not investigation.active:
         target = _nearest_interactable()
         if target is not None:
-            text(310, 82, _interaction_hint(target), 17, (255, 230, 160))
+            hint = _interaction_hint(target)
+            if len(_interaction_candidates()) > 1:
+                hint += '  [Tab] 대상 변경'
+            text(310, 82, hint, 17, (255, 230, 160))
     text(24, 53, message if msg_timer > 0 else '보석을 확보해 현관으로 돌아가세요.', 17)
     text(24, 22, f'이동 WASD / 방향키   E 조사   Q 내려놓기   H 현장 조사 ({investigation.charges})   N 수첩   M 음악 / - + 음량', 14, (205, 192, 180))
     if investigation.active:

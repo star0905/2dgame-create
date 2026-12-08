@@ -1,5 +1,6 @@
 """Collect case files, then inspect the aftermath of the current room."""
 from math import hypot
+from interaction import interaction_position
 
 from pico2d import draw_rectangle
 from rooms import ROOMS
@@ -88,11 +89,7 @@ class SceneRecord:
 
     def interaction_position(self, player_x, player_y):
         """A paper on a table can be read from any reachable table edge."""
-        if self.interaction_surface is None:
-            return self.x, self.y
-        left, bottom, right, top = self.interaction_surface
-        return (max(left, min(player_x, right)),
-                max(bottom, min(player_y, top)))
+        return interaction_position(self, player_x, player_y)
 
     def draw(self):
         x, y = int(self.display_x), int(self.display_y)

@@ -1,5 +1,7 @@
 """Items belong to a specific room and retain their state between visits."""
 from sprite import ASSETS, image_for
+from rooms import ROOMS
+from interaction import interaction_position
 from ui import text
 
 ITEM_LABELS = {
@@ -14,14 +16,19 @@ def item_image(item_name):
 
 
 class WorldItem:
-    def __init__(self, item_name, room, x, y, display_position=None, dropped=False):
+    def __init__(self, item_name, room, x, y, display_position=None, dropped=False, interaction_surface=None):
         self.item_name = item_name
         self.room = room
         self.x, self.y = x, y
         self.dropped = dropped
+        self.interaction_surface = (ROOMS[room].rect(interaction_surface)
+                                    if interaction_surface is not None and not dropped else None)
         self.display_position = display_position
         self.image = item_image(item_name)
         self.visible = True
+
+    def interaction_position(self, player_x, player_y):
+        return interaction_position(self, player_x, player_y)
 
     def draw(self):
         x, y = self.display_position or (self.x, self.y + 12)

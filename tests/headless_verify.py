@@ -170,6 +170,7 @@ coffee = play_mode.items[2]
 play_mode.player.x, play_mode.player.y = 450, 375
 npc.x, npc.y = 450, 318
 coffee.x, coffee.y = 450, 435
+coffee.interaction_surface = None  # This fixture moves the item off its furniture.
 play_mode.player.sprite.set_facing('up')
 assert play_mode._nearest_interactable() is coffee
 play_mode.player.sprite.set_facing('down')
@@ -1382,6 +1383,7 @@ for facing, point in (('down', (1290, 270)), ('up', (1290, 376)),
         actor.x, actor.y = ROOMS['kitchen'].point(*point)
         actor.sprite.set_facing(facing)
         actor.held_item = 'knife'
+        next(i for i in play_mode.items if i.item_name == 'knife').visible = False
         assert play_mode.stage.can_move(actor.x, actor.y), (facing, point)
         memo = next(d for d in play_mode.investigation.documents if d.record_id == 'delivery_memo')
         assert play_mode._nearest_interactable() is memo, (facing, point)
@@ -1466,4 +1468,34 @@ for _ in range(600):
     if caught: break
 assert caught is play_mode.npcs[1]
 print('PASS: all 8 robbery preparations stay playable; alarm delay, early pursuit, delayed photographer and actual athlete capture')
+
+# Furniture-backed tools use the same access rule, with explicit target cycling.
+item_approaches = {
+ 'knife': [('down',(1260,270)),('up',(1260,373)),('right',(1208,332)),('left',(1337,332))],
+ 'sleeping_pills': [('down',(285,708)),('up',(285,843)),('right',(177,790)),('left',(332,790))],
+ 'coffee': [('down',(993,203)),('up',(993,270)),('right',(948,237))],
+}
+for item_name, approaches in item_approaches.items():
+    for facing, point in approaches:
+        game_framework.change_mode(play_mode)
+        play_mode.dialogue.pages = []
+        item = next(i for i in play_mode.items if i.item_name == item_name)
+        st, actor = play_mode.stage, play_mode.player
+        st.current_room = item.room
+        actor.x, actor.y = ROOMS[item.room].point(*point)
+        actor.sprite.set_facing(facing)
+        assert st.can_move(actor.x, actor.y), (item_name, point)
+        assert item in play_mode._interaction_candidates(), (item_name, point)
+        for _ in range(len(play_mode._interaction_candidates())):
+            if play_mode._nearest_interactable() is item: break
+            press(9)
+        assert play_mode._nearest_interactable() is item
+        press(sdl.SDLK_e)
+        assert actor.held_item == item_name and not item.visible
+        press(sdl.SDLK_q)
+        dropped = play_mode.items[-1]
+        assert dropped.dropped and dropped.interaction_surface is None
+        press(sdl.SDLK_e)
+        assert actor.held_item == item_name
+print('PASS: tools readable from every reachable furniture side, Tab disambiguation and physical dropped-item pickup')
 
