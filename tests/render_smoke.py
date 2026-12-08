@@ -2,6 +2,8 @@
 import os,sys,ctypes
 from pathlib import Path
 from tempfile import TemporaryDirectory
+_record_storage = TemporaryDirectory(prefix='crimegame-render-records-')
+os.environ['CRIMEGAME_RECORDS_PATH'] = str(Path(_record_storage.name) / 'records.json')
 os.environ['SDL_VIDEODRIVER']='dummy'
 os.environ['SDL_AUDIODRIVER']='dummy'
 os.environ['SDL_RENDER_DRIVER']='software'

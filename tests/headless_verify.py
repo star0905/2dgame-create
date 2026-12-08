@@ -3,7 +3,12 @@ from pathlib import Path
 import sys
 from math import hypot
 import types
+import os
+from tempfile import TemporaryDirectory
 from PIL import Image
+
+_record_storage = TemporaryDirectory(prefix='crimegame-test-records-')
+os.environ['CRIMEGAME_RECORDS_PATH'] = str(Path(_record_storage.name) / 'records.json')
 
 BASE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BASE))
