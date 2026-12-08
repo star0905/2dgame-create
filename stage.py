@@ -46,13 +46,17 @@ class Stage:
                 return True
         return False
 
+    @property
+    def vault_restricted(self):
+        return not (self.safe_open or self.security_disabled)
+
     def hazard_of(self, player):
         # A visitor is not suspicious just for being visible.
         if player.held_item == 'jewel':
             return ('stolen_jewel_visible', 2)
         if player.held_item == 'knife' and self.current_room != 'kitchen':
             return ('knife_outside_kitchen', 2)
-        if self.current_room == 'vault' and not (self.safe_open or self.security_disabled):
+        if self.current_room == 'vault' and self.vault_restricted:
             return ('restricted_study', 1)
         return None
 
