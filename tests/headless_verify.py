@@ -739,14 +739,25 @@ assert camera.exposure == 0 and s.suspicion == 2
 room = ROOMS['security_lobby']
 assert not sight_clear('security_lobby', room.point(735, 245), room.point(220, 245))
 assert sight_clear('security_lobby', room.point(735, 340), room.point(220, 340))
-# Restricted-area detection does not depend on knife/jewel or alarm bypass.
+# The lobby has no camera, even while carrying a knife through the former view.
+assert {c.room for c in monitor.cameras} == {'hall', 'service'}
 s.current_room = 'security_lobby'
+s.invulnerability_timer = 0
+actor.held_item = 'knife'
+actor.x, actor.y = room.point(620, 160)
+for _ in range(60):
+    s.update(.1)
+    monitor.update(.1, s, actor)
+assert s.suspicion == 2
+# The staff-only corridor retains restricted-area detection for empty hands.
+s.current_room = 'service'
 s.security_disabled = True
 actor.held_item = None
-actor.x, actor.y = room.point(620, 160)
-camera = monitor.cameras[1]
+actor.x, actor.y = ROOMS['service'].point(700, 220)
+camera = next(c for c in monitor.cameras if c.room == 'service')
 camera.sweep = 0
 camera.base_angle = atan2(actor.y - camera.y, actor.x - camera.x)
+assert camera.sees(actor)
 s.invulnerability_timer = 0
 monitor.update(1, s, actor)
 assert s.suspicion == 3

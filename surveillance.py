@@ -78,7 +78,6 @@ class Surveillance:
     def __init__(self):
         self.cameras = [
             Camera('hall', (920, 745), -pi / 2, 0.8),
-            Camera('security_lobby', (735, 125), -2.4, 0.65, 1.0),
             Camera('service', (620, 170), -2.55, 0.7, 0.0),
         ]
         self.disabled_remaining = 0.0
