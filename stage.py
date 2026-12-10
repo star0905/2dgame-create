@@ -11,6 +11,7 @@ class Stage:
     suspicion: int = 0
     security_disabled: bool = False
     athlete_unavailable: bool = False
+    photographer_introduced: bool = False
     photographer_busy: bool = False
     photographer_remaining: float = 0.0
     safe_open: bool = False

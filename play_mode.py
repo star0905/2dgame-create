@@ -248,10 +248,14 @@ def _interact_npc(npc):
         if stage.photographer_busy:
             _speak(scene('PHOTOGRAPHER_BUSY'))
             return
+        if not stage.photographer_introduced:
+            stage.photographer_introduced = True
+            _speak(scene('PHOTOGRAPHER_GREETING'))
+            return
         camera = next((c for c in surveillance.cameras
                        if c.room in stage.observed_cameras), None)
         if camera is None:
-            _speak(scene('PHOTOGRAPHER_GREETING'))
+            _speak(scene('PHOTOGRAPHER_NO_CAMERA'))
             return
         inspection = _WORLD_DATA['photographer_inspection']
         stage.photographer_busy = True

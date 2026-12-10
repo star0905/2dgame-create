@@ -509,7 +509,7 @@ for room_name, (_, point, _) in EVIDENCE.items():
     press(ord('h'))
     assert case.active and case.charges == 0
     press(ord('h'))
-# Photographer needs an actually observed surveillance camera before a request.
+# First conversation only introduces the photographer's maintenance skills.
 game_framework.change_mode(play_mode)
 play_mode.dialogue.pages = []
 photographer = play_mode.npcs[4]
@@ -517,12 +517,17 @@ play_mode.stage.current_room = photographer.room
 play_mode.player.x, play_mode.player.y = photographer.x, photographer.y
 press(sdl.SDLK_e)
 assert not play_mode.stage.photographer_busy and photographer.room == 'banquet'
-assert all('초점' not in ' '.join(lines) for _, lines in play_mode.dialogue.pages)
+assert play_mode.stage.photographer_introduced
+assert play_mode.stage.photographer_remaining == 0
+assert any('감시 카메라' in ' '.join(lines) for _, lines in play_mode.dialogue.pages)
+assert play_mode.dialogue.pages[-1][0] == '주인공'
+assert '다시 말을 걸어' in ' '.join(play_mode.dialogue.pages[-1][1])
 play_mode.dialogue.pages = []
 # Seeing only the security console is insufficient; a real camera must be seen.
 play_mode.stage.observe_device('camera')
 play_mode._interact_npc(photographer)
 assert not play_mode.stage.photographer_busy
+assert any('직접 보고' in ' '.join(lines) for _, lines in play_mode.dialogue.pages)
 play_mode.dialogue.pages = []
 play_mode.stage.current_room = 'hall'
 play_mode._observe_current_room()
@@ -545,6 +550,46 @@ for _ in range(600):
 assert photographer.room == 'hall'
 goal = ROOMS['hall'].point(920, 790)
 assert hypot(photographer.x - goal[0], photographer.y - goal[1]) < 5
+# Even a camera seen before the first conversation must not dispatch the photographer.
+import game_settings
+for mode in ('normal', 'hard'):
+    game_settings.select_difficulty(mode)
+    game_framework.change_mode(play_mode)
+    play_mode.dialogue.pages = []
+    photographer = play_mode.npcs[4]
+    play_mode.stage.current_room = photographer.room
+    play_mode.player.x, play_mode.player.y = photographer.x, photographer.y
+    play_mode.stage.observe_camera('hall')
+    old_patrol = list(photographer.patrol)
+    old_working = photographer.working
+    press(sdl.SDLK_e)
+    assert play_mode.stage.photographer_introduced
+    assert not play_mode.stage.photographer_busy
+    assert play_mode.stage.photographer_remaining == 0
+    assert photographer.patrol == old_patrol and photographer.working == old_working
+    # Enter/E while the dialogue is open only advances pages, never dispatches.
+    while play_mode.dialogue.active:
+        play_mode.get_events = lambda: [SimpleNamespace(type=lib.SDL_KEYDOWN, key=sdl.SDLK_e)]
+        play_mode.handle_events()
+    assert not play_mode.stage.photographer_busy
+    press(sdl.SDLK_e)
+    assert play_mode.stage.photographer_busy and play_mode.stage.photographer_remaining == 45
+    play_mode.dialogue.pages = []
+    play_mode.stage.photographer_remaining = 30
+    play_mode._interact_npc(photographer)
+    assert play_mode.stage.photographer_remaining == 30
+    # Restart makes the next conversation an introduction again.
+    game_framework.change_mode(play_mode)
+    assert not play_mode.stage.photographer_introduced
+    play_mode.dialogue.pages = []
+    play_mode.stage.finish_preparation()
+    play_mode._interact_npc(play_mode.npcs[4])
+    assert not play_mode.stage.photographer_introduced
+    assert not play_mode.stage.photographer_busy
+game_settings.select_difficulty('normal')
+game_framework.change_mode(play_mode)
+play_mode.dialogue.pages = []
+print('PASS: photographer introduction, observed-camera follow-up, busy cooldown and per-run reset in both difficulties')
 # The table itself blocks, the new south/north approach lanes stay open.
 play_mode.stage.current_room = 'banquet'
 for point in ((770, 220), (770, 427), (585, 298), (992, 298)):
@@ -641,6 +686,8 @@ def ready_robbery():
     play_mode.stage.security_disabled = True
     photographer = play_mode.npcs[4]
     play_mode.stage.observe_camera('hall')
+    play_mode._interact_npc(photographer)
+    play_mode.dialogue.pages = []
     play_mode._interact_npc(photographer)
     play_mode.dialogue.pages = []
     play_mode.player.pickup('knife')
@@ -892,6 +939,8 @@ game_framework.change_mode(play_mode)
 play_mode.dialogue.pages = []
 play_mode.stage.observe_camera('hall')
 play_mode._interact_npc(play_mode.npcs[4])
+play_mode.dialogue.pages = []
+play_mode._interact_npc(play_mode.npcs[4])
 assert play_mode.stage.photographer_busy
 play_mode.dialogue.pages = []
 play_mode.stage.photographer_remaining = 0.1
@@ -905,6 +954,7 @@ for name in ROOMS:
 # Restart clears camera alert, shutdown timer and new NPC states.
 game_framework.change_mode(play_mode)
 assert play_mode.surveillance.disabled_remaining == 0
+assert not play_mode.stage.photographer_introduced
 assert all(c.exposure == 0 for c in play_mode.surveillance.cameras)
 print('PASS: nine-room loop, reciprocal doors, multi-room patrols, camera warning/occlusion/cooldown, independent console, pause and reset')
 
