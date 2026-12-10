@@ -535,6 +535,8 @@ assert 'hall' in play_mode.stage.observed_cameras
 play_mode.stage.current_room = photographer.room
 start = photographer.room, photographer.x, photographer.y
 play_mode._interact_npc(photographer)
+assert play_mode.camera_choices == ('hall',) and not play_mode.stage.photographer_busy
+press(sdl.SDLK_RETURN)
 assert play_mode.stage.photographer_busy and play_mode.stage.photographer_remaining == 45
 assert (photographer.room, photographer.x, photographer.y) == start
 assert photographer.patrol == [('hall', (920, 790), 45.0)]
@@ -573,6 +575,8 @@ for mode in ('normal', 'hard'):
         play_mode.handle_events()
     assert not play_mode.stage.photographer_busy
     press(sdl.SDLK_e)
+    assert play_mode.camera_choices == ('hall',) and not play_mode.stage.photographer_busy
+    press(sdl.SDLK_RETURN)
     assert play_mode.stage.photographer_busy and play_mode.stage.photographer_remaining == 45
     play_mode.dialogue.pages = []
     play_mode.stage.photographer_remaining = 30
@@ -689,6 +693,7 @@ def ready_robbery():
     play_mode._interact_npc(photographer)
     play_mode.dialogue.pages = []
     play_mode._interact_npc(photographer)
+    play_mode._choose_camera('hall')
     play_mode.dialogue.pages = []
     play_mode.player.pickup('knife')
     play_mode.stage.current_room = owner.room
@@ -941,6 +946,7 @@ play_mode.stage.observe_camera('hall')
 play_mode._interact_npc(play_mode.npcs[4])
 play_mode.dialogue.pages = []
 play_mode._interact_npc(play_mode.npcs[4])
+play_mode._choose_camera('hall')
 assert play_mode.stage.photographer_busy
 play_mode.dialogue.pages = []
 play_mode.stage.photographer_remaining = 0.1

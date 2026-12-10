@@ -5,6 +5,7 @@ from phase_feedback import PhaseFeedback
 from music import music
 from run_history import history
 from safe_keypad import button_at, draw_keypad
+from camera_choice import button_at as camera_button_at, draw_choice as draw_camera_choice
 from investigation import Investigation, CaseFile, SceneRecord
 from pursuit import Pursuit
 from result_mode import SUSPICION_FAILURE
@@ -46,6 +47,8 @@ def init():
     global notice_text, notice_timer, investigation, dialogue, pursuit, surveillance
     global safe_feedback, hovered_safe_key, ambience, interaction_choice, interaction_context
     global attempt_settings
+    global camera_choices, camera_choice_index
+    camera_choices, camera_choice_index = (), 0
     interaction_choice, interaction_context = 0, None
     attempt_settings = (game_settings.difficulty, game_settings.preparation_seconds)
     history.start_attempt()
@@ -217,6 +220,7 @@ def _interaction_hint(target):
 
 
 def _interact_npc(npc):
+    global camera_choices, camera_choice_index
     _observe_current_room()
     stage.observe_npc(npc.character)
     if not stage.can_prepare and npc.character in ('athlete', 'it_expert', 'photographer', 'chef'):
@@ -252,19 +256,12 @@ def _interact_npc(npc):
             stage.photographer_introduced = True
             _speak(scene('PHOTOGRAPHER_GREETING'))
             return
-        camera = next((c for c in surveillance.cameras
-                       if c.room in stage.observed_cameras), None)
-        if camera is None:
+        choices = tuple(c.room for c in surveillance.cameras if c.room in stage.observed_cameras)
+        if not choices:
             _speak(scene('PHOTOGRAPHER_NO_CAMERA'))
             return
-        inspection = _WORLD_DATA['photographer_inspection']
-        stage.photographer_busy = True
-        stage.photographer_remaining = float(inspection['duration'])
-        # Use the existing door/path-finding patrol instead of teleporting to a room.
-        npc.set_patrol([(camera.room, tuple(inspection['points'][camera.room]),
-                         float(inspection['duration']))])
-        npc.working = True
-        _speak(scene('PHOTOGRAPHER_REQUEST', room=ROOMS[camera.room].label))
+        camera_choices, camera_choice_index = choices, 0
+        player.keys.clear()
     elif npc.character == 'planner':
         _speak((('한지우 (파티 총무)', '개관 행사 때는 손님이 정말 많았지. 그때 준비하던 기록도 아직 여기저기 남아 있을 거야.'),))
     elif npc.character == 'chef':
@@ -454,6 +451,43 @@ def _handle_safe_input(event):
         _apply_safe_action('close')
 
 
+def _choose_camera(room):
+    global camera_choices, camera_choice_index
+    choices = camera_choices
+    camera_choices, camera_choice_index = (), 0
+    player.keys.clear()
+    if room == 'cancel':
+        _say('카메라 점검 요청을 보류했습니다.')
+        return
+    if (room not in choices or room not in stage.observed_cameras or
+            not stage.can_prepare or stage.photographer_busy):
+        return
+    inspection = _WORLD_DATA['photographer_inspection']
+    npc = next(n for n in npcs if n.character == 'photographer')
+    stage.photographer_busy = True
+    stage.photographer_remaining = float(inspection['duration'])
+    npc.set_patrol([(room, tuple(inspection['points'][room]), float(inspection['duration']))])
+    npc.working = True
+    _speak(scene('PHOTOGRAPHER_REQUEST', room=ROOMS[room].label))
+
+
+def _handle_camera_choice(event):
+    global camera_choice_index
+    if event.type in (SDL_MOUSEBUTTONDOWN, SDL_MOUSEMOTION):
+        name = camera_button_at(event.x, SCREEN_H - 1 - event.y, camera_choices)
+        if name is not None:
+            camera_choice_index = len(camera_choices) if name == 'cancel' else camera_choices.index(name)
+            if event.type == SDL_MOUSEBUTTONDOWN and event.button == SDL_BUTTON_LEFT:
+                _choose_camera(name)
+    elif event.type == SDL_KEYDOWN:
+        if event.key == SDLK_ESCAPE:
+            _choose_camera('cancel')
+        elif event.key in (SDLK_UP, SDLK_DOWN):
+            camera_choice_index = (camera_choice_index + (1 if event.key == SDLK_DOWN else -1)) % (len(camera_choices) + 1)
+        elif event.key in (SDLK_RETURN, SDLK_SPACE):
+            _choose_camera(camera_choices[camera_choice_index] if camera_choice_index < len(camera_choices) else 'cancel')
+
+
 def handle_events():
     for event in get_events():
         if event.type == SDL_QUIT:
@@ -465,6 +499,9 @@ def handle_events():
             if event.type == SDL_KEYDOWN and event.key in (SDLK_RETURN, SDLK_SPACE, SDLK_e):
                 dialogue.advance()
                 player.keys.clear()
+            continue
+        if camera_choices:
+            _handle_camera_choice(event)
             continue
         if investigation.notebook:
             if event.type == SDL_KEYDOWN:
@@ -526,7 +563,7 @@ def update():
     _observe_current_room()
     if dialogue.active:
         return
-    if investigation.notebook or input_code_mode:
+    if investigation.notebook or input_code_mode or camera_choices:
         return
     if investigation.active:
         # The detective moves independently within this room.
@@ -693,6 +730,8 @@ def draw():
         investigation.draw_notebook()
     if input_code_mode:
         draw_keypad(entered_code, safe_feedback, hovered_safe_key)
+    if camera_choices:
+        draw_camera_choice(camera_choices, camera_choice_index)
     if dialogue.active:
         dialogue.draw()
     update_canvas()
