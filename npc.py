@@ -20,6 +20,7 @@ class NPC:
         self.visible = True
         self.sleeping = False
         self.pursuing = False
+        self.perception_context = (None, None)
         self.patrol = []
         self.patrol_index = 0
         self.patrol_wait = 0.0
@@ -37,7 +38,7 @@ class NPC:
     def update(self, dt):
         if self.pursuing:
             return  # The pursuit manager ticks this same tree after player movement.
-        self.brain.tick(dt)
+        self.brain.tick(dt, *self.perception_context)
 
     def update_local_movement(self, dt):
         if not self.working or not self.path:
@@ -84,6 +85,8 @@ class NPC:
             return
         self.sprite.draw(self.x, self.y, 52, 74)
         name = self.display_name + (' · 추적 중!' if self.pursuing else (' · 수면 중 Zzz' if self.sleeping else ''))
+        if not self.pursuing and not self.sleeping and self.brain.investigation.active:
+            name += ' · 수색 중' if self.brain.investigation.phase == 'searching' else ' · 확인 중'
         heightened = self.sensitivity['heightened'] and not self.sleeping
         if heightened and not self.pursuing:
             name += ' · 경계형'

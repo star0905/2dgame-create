@@ -5,6 +5,7 @@ from py_trees.common import Access, Status
 from py_trees.composites import Selector, Sequence
 from pursuit import CATCH_DISTANCE, clear_segment, next_door, path_to
 from rooms import ROOMS
+from preparation_search import PreparationSearch
 
 
 class NPCNode(py_trees.behaviour.Behaviour):
@@ -124,6 +125,11 @@ class HasPatrol(NPCNode):
         return Status.SUCCESS if self.npc.patrol else Status.FAILURE
 
 
+class InvestigateVisitor(NPCNode):
+    def update(self):
+        return Status.RUNNING if self.brain.investigation.step(self.brain.dt) else Status.FAILURE
+
+
 class SetPatrolLocation(NPCNode):
     def __init__(self, brain):
         super().__init__('Set Patrol Location', brain, Access.WRITE)
@@ -200,6 +206,7 @@ class NPCBrain:
         self.dt = 0.0
         self.stage = self.player = self.pursuit = self.captor = None
         self.chase_destination = None
+        self.investigation = PreparationSearch(npc)
         self.patrol_wait_seconds = 0.0
         self.debug = False
         self.last_snapshot = ''
@@ -220,13 +227,16 @@ class NPCBrain:
             HasPatrol('Has Patrol Route?', self), SetPatrolLocation(self),
             MoveToPatrolLocation(self), LookAround('Look Around', self)])
         root = Selector('NPC Behaviour', memory=False, children=[
-            rest, chase, patrol, LocalMovement('Local Movement or Idle', self)])
+            rest, chase, InvestigateVisitor('Follow Sighting or Search', self),
+            patrol, LocalMovement('Local Movement or Idle', self)])
         self.tree = py_trees.trees.BehaviourTree(root)
         self.tree.setup()
 
     def tick(self, dt, stage=None, player=None, pursuit=None):
         self.dt = max(0.0, dt)
         self.stage, self.player, self.pursuit = stage, player, pursuit
+        if stage is not None and player is not None:
+            self.investigation.perceive(stage, player)
         self.captor = None
         self.tree.tick()
         if self.debug:
@@ -241,8 +251,14 @@ class NPCBrain:
 
     def reset(self):
         self.tree.root.stop(Status.INVALID)
+        self.investigation.clear()
         self.npc.patrol_route = []
         self.npc.patrol_wait = 0.0
+
+    def begin_investigation(self, room, point):
+        if not self.investigation.active:
+            self.tree.root.stop(Status.INVALID)
+        self.investigation.remember(room, point)
 
     def close(self):
         self.tree.root.stop(Status.INVALID)

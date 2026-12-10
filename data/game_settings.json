@@ -14,6 +14,12 @@
     "normal": "노멀: NPC가 기본 감지 범위와 반응 간격으로 행동합니다.",
     "hard": "하드: 경계 NPC는 더 멀리 보고 더 자주 반응합니다."
   },
+  "preparation_search": {
+    "speed": 110,
+    "memory_seconds": 12,
+    "search_seconds": 6,
+    "radius": 60
+  },
   "npc_sensitivity": {
     "normal": {
       "default": {

@@ -562,6 +562,8 @@ def update():
     if was_preparing and not stage.can_prepare:
         _say('준비 시간이 끝났습니다. 이제 남은 상황에서 행동해야 합니다.', 10)
     room_before = stage.current_room
+    for npc in npcs:
+        npc.perception_context = (stage, player)
     game_world.update(dt)
     _observe_current_room()
     msg_timer = max(0, msg_timer - dt)
