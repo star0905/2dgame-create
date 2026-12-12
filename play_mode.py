@@ -6,6 +6,7 @@ from music import music
 from run_history import history
 from safe_keypad import button_at, draw_keypad
 from camera_choice import button_at as camera_button_at, draw_choice as draw_camera_choice
+from pause_menu import PauseMenu
 from investigation import Investigation, CaseFile, SceneRecord
 from pursuit import Pursuit
 from result_mode import SUSPICION_FAILURE
@@ -48,6 +49,8 @@ def init():
     global safe_feedback, hovered_safe_key, ambience, interaction_choice, interaction_context
     global attempt_settings
     global camera_choices, camera_choice_index
+    global pause_menu
+    pause_menu = PauseMenu()
     camera_choices, camera_choice_index = (), 0
     interaction_choice, interaction_context = 0, None
     attempt_settings = (game_settings.difficulty, game_settings.preparation_seconds)
@@ -488,6 +491,27 @@ def _handle_camera_choice(event):
             _choose_camera(camera_choices[camera_choice_index] if camera_choice_index < len(camera_choices) else 'cancel')
 
 
+def _open_pause():
+    player.keys.clear()
+    pause_menu.open()
+
+
+def _apply_pause_action(action):
+    pause_menu.close()
+    player.keys.clear()
+    if action == 'continue':
+        return
+    history.reset()
+    if action == 'restart':
+        import intro_mode
+        game_framework.change_mode(intro_mode)
+    elif action == 'title':
+        import title_mode
+        game_framework.change_mode(title_mode)
+    elif action == 'quit':
+        game_framework.quit_game()
+
+
 def handle_events():
     for event in get_events():
         if event.type == SDL_QUIT:
@@ -495,7 +519,16 @@ def handle_events():
             return
         if event.type == SDL_KEYDOWN and music.handle_key(event.key):
             continue
+        if pause_menu.active:
+            action = pause_menu.handle_event(event)
+            if action:
+                _apply_pause_action(action)
+                if action != 'continue':return
+            continue
         if dialogue.active:
+            if event.type == SDL_KEYDOWN and event.key == SDLK_ESCAPE:
+                _open_pause()
+                continue
             if event.type == SDL_KEYDOWN and event.key in (SDLK_RETURN, SDLK_SPACE, SDLK_e):
                 dialogue.advance()
                 player.keys.clear()
@@ -543,7 +576,7 @@ def handle_events():
                 player.keys.clear()
                 continue
             if event.key == SDLK_ESCAPE:
-                game_framework.quit_game()
+                _open_pause()
                 return
             if event.key == SDLK_e:
                 interact()
@@ -559,6 +592,9 @@ def handle_events():
 def update():
     global msg_timer, notice_text, notice_timer
     dt = game_framework.frame_time
+    if pause_menu.active:
+        music.update(dt)
+        return
     ambience.update(dt, stage)
     _observe_current_room()
     if dialogue.active:
@@ -720,7 +756,7 @@ def draw():
                 hint += '  [Tab] 대상 변경'
             text(310, 82, hint, 17, (255, 230, 160))
     text(24, 53, message if msg_timer > 0 else '보석을 확보해 현관으로 돌아가세요.', 17)
-    text(24, 22, f'이동 WASD / 방향키   E 조사   Q 내려놓기   H 현장 조사 ({investigation.charges})   N 수첩   M 음악 / - + 음량', 14, (205, 192, 180))
+    text(24, 22, f'이동 WASD / 방향키   E 조사   Q 내려놓기   H 현장 조사 ({investigation.charges})   N 수첩   M 음악 / - + 음량   Esc 일시정지', 14, (205, 192, 180))
     if investigation.active:
         text(310, 82, '[E] 흔적 조사    [H / Esc] 재현으로 복귀', 17, (173, 228, 250))
     # Clue speech belongs above door captions and HUD; modal windows remain on top.
@@ -734,4 +770,6 @@ def draw():
         draw_camera_choice(camera_choices, camera_choice_index)
     if dialogue.active:
         dialogue.draw()
+    if pause_menu.active:
+        pause_menu.draw()
     update_canvas()

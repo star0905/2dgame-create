@@ -36,6 +36,7 @@ DIALOGUE = (
 def init():
     global page, detective, background
     page = 0
+    music.select('calm', immediate=True)
     detective = SpriteAnimator('detective')
     background = image_for(ASSETS / 'rooms' / 'foyer.png')
 

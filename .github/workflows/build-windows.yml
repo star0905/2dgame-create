@@ -37,7 +37,7 @@ jobs:
         run: python -m pip install -r requirements-build.txt
       - name: Verify game logic
         run: |
-          foreach ($check in @('headless_verify.py', 'preparation_search_verify.py', 'camera_choice_verify.py', 'records_verify.py')) {
+          foreach ($check in @('headless_verify.py', 'preparation_search_verify.py', 'camera_choice_verify.py', 'pause_verify.py', 'records_verify.py')) {
             python "tests/$check"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }

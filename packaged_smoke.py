@@ -60,6 +60,19 @@ def run(report_path):
             pm._interact_prop(next(prop for prop in pm.props if prop.name == 'safe'))
             pm.draw();pm.dialogue.pages = [];pm.draw()
             pm.input_code_mode = False
+            # Exercise the new modal and its reset in the actual frozen binary.
+            pm._open_pause();pm.pause_menu.selected = 1;pm.draw()
+            before = pm.stage.preparation_remaining, pm.history.seconds
+            gf.frame_time = 10;pm.update()
+            assert before == (pm.stage.preparation_remaining, pm.history.seconds)
+            pm._apply_pause_action('restart')
+            assert gf.current_mode is intro_mode and pm.history.case is None
+            while gf.current_mode is intro_mode:
+                intro_mode.get_events = lambda: [event]
+                intro_mode.handle_events()
+            assert gf.current_mode is pm and pm.history.failures == 0
+            assert not pm.investigation.records and pm.player.held_item is None
+            pm.dialogue.pages = []
             music.select('urgent', immediate=True)
             assert music.available and music.current == 'urgent' and Mix_PlayingMusic() == 1
             pm.records.record_result(False, 1, difficulty='normal', preparation_seconds=180)
@@ -67,7 +80,8 @@ def run(report_path):
             result = {'passed': True, 'frozen': bool(getattr(sys, 'frozen', False)),
                       'rooms_rendered': len(ROOMS), 'bundled_font': True,
                       'audio': ['calm', 'urgent'], 'json_files': 4,
-                      'camera_choice': True, 'safe_keypad': True, 'save_write': True}
+                      'camera_choice': True, 'safe_keypad': True, 'save_write': True,
+                      'pause_menu': True, 'fresh_case_reset': True}
             report_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
         finally:
             if gf.current_mode:gf.current_mode.finish()

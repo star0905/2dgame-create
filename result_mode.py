@@ -2,7 +2,7 @@ import textwrap
 
 from pico2d import clear_canvas, update_canvas, get_events, draw_rectangle, SDL_QUIT, SDL_KEYDOWN
 from sdl2 import SDLK_ESCAPE, SDLK_r, SDLK_LEFT, SDLK_RIGHT
-from ui import text
+from ui import text, text_centered
 import game_framework
 from run_history import duration_text
 import game_settings
@@ -45,6 +45,13 @@ def handle_events():
         elif event.type == SDL_KEYDOWN and event.key == SDLK_r:
             import play_mode
             game_framework.change_mode(play_mode)
+            return
+        elif event.type == SDL_KEYDOWN and event.key == ord('t'):
+            from run_history import history
+            import title_mode
+            history.reset()
+            game_framework.change_mode(title_mode)
+            return
         elif event.type == SDL_KEYDOWN and victory and reconstruction is not None:
             if event.key == ord('n'):
                 show_evidence = not show_evidence
@@ -76,7 +83,7 @@ def draw():
         text(90, 410, '윤시현 (탐정)', 23, (255, 220, 158))
         for index, line in enumerate(textwrap.wrap(reason, width=35)):
             text(90, 350 - index * 36, line, 25, (241, 238, 232))
-        text(340, 80, '[R] 다시 시도    [Esc] 종료', 18, (165, 162, 158))
+        text_centered(480, 80, '[R] 다시 시도    [T] 타이틀    [Esc] 종료', 18, (165, 162, 158))
         update_canvas()
         return
 
@@ -101,7 +108,7 @@ def draw():
     draw_attempt_summary()
     if reconstruction is not None:
         text(90, 111, '[N] 조사 기록과 실행한 행동 대조', 17, (226, 203, 162))
-    text(302, 70 if reconstruction is not None else 100, '[R] 다시 시도    [Esc] 종료', 23)
+    text_centered(480, 70 if reconstruction is not None else 100, '[R] 다시 시도    [T] 타이틀    [Esc] 종료', 23)
     update_canvas()
 
 
@@ -115,4 +122,4 @@ def draw_reconstruction():
         for line, speech in enumerate(textwrap.wrap(detail, width=40)):
             text(90, y - 29 - line * 25, speech, 18)
     text(90, 100, f'{evidence_page + 1} / {pages}   ← → 기록 넘기기   [N] 엔딩으로', 17)
-    text(302, 60, '[R] 다시 시도    [Esc] 종료', 23)
+    text_centered(480, 60, '[R] 다시 시도    [T] 타이틀    [Esc] 종료', 23)
