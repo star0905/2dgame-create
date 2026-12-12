@@ -33,10 +33,10 @@ jobs:
         run: python -m pip install -r requirements-build.txt
       - name: Verify game logic
         run: |
-          python tests/headless_verify.py
-          python tests/preparation_search_verify.py
-          python tests/camera_choice_verify.py
-          python tests/records_verify.py
+          foreach ($check in @('headless_verify.py', 'preparation_search_verify.py', 'camera_choice_verify.py', 'records_verify.py')) {
+            python "tests/$check"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Build and run packaged executable
         run: python tools/build_distribution.py
       - name: Upload tested Windows ZIP

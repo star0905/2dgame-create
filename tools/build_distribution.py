@@ -91,6 +91,7 @@ def main():
         log = report.with_suffix('.log')
         if log.is_file():shutil.copy2(log, output / 'smoke-test.log')
         if completed.returncode:
+            if log.is_file():print(log.read_text(encoding='utf-8'), file=sys.stderr)
             raise RuntimeError(f'Packaged game failed its smoke test; see {output / "smoke-test.log"}')
         result = json.loads(report.read_text(encoding='utf-8'))
         assert result['passed'] and result['frozen']
