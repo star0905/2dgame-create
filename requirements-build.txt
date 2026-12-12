@@ -1,0 +1,10 @@
+# Versions verified by the portable-build smoke test (Python 3.12, 64-bit).
+pico2d==1.5.1
+PySDL2==0.9.17
+pysdl2-dll==2.32.10
+Pillow==13.0.0
+py_trees==2.6.0
+pydot==4.0.1
+pyparsing==3.3.2
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11

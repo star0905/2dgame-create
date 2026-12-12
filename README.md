@@ -4,6 +4,13 @@
 현관, 연회장, 주방, 복도, 서재, 금고실과 사용인 복도·경비 구역·보안실의 총 9개 방을 각각 한 화면에 표시합니다.
 목적지가 써 있는 문 쪽으로 걸어가면 화면이 전환됩니다. 각 방의 벽과 주요 가구에는 이동 충돌을 적용했습니다.
 
+## Python 없이 플레이하기 / 배포판 제작
+
+Windows 배포판은 ZIP의 압축을 모두 풀고 `CrimeGame/CrimeGame.exe`로 실행합니다.
+제작자는 Windows에서 `build_windows.bat`를 실행하거나 GitHub Actions의
+**Windows portable build**에서 검사를 통과한 ZIP을 다운로드할 수 있습니다.
+구체적인 제작·다운로드 방법은 [Windows 배포 안내](docs/WINDOWS_DISTRIBUTION.md)를 참고하세요.
+
 ## Windows에서 실행
 
 Python 3.10 이상을 권장합니다. 압축을 푼 뒤 `main.py`가 있는 폴더에서 명령 프롬프트를 열고 다음을 실행합니다.
