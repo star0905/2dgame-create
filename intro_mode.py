@@ -1,6 +1,8 @@
 """타이틀과 첫 플레이 사이에 나오는 탐정 윤시현의 사건 브리핑."""
 
 import game_framework
+import textwrap
+from dialogue import scene
 from music import music
 from pico2d import (
     SDL_KEYDOWN, SDL_QUIT, clear_canvas, draw_rectangle, get_events, update_canvas,
@@ -11,26 +13,8 @@ from sprite import ASSETS, SpriteAnimator, image_for
 from ui import text
 
 
-# 한 항목이 대사 한 장이다. 각 문자열은 화면에 표시할 한 줄이다.
-DIALOGUE = (
-    (
-        '윤시현입니다. 의뢰를 받아 사건을 조사하는 탐정이죠.',
-        '오늘 들여다볼 건 파티가 열렸던 저택의 보석 도난 사건입니다.',
-    ),
-    (
-        '범인은 나중에 붙잡혔습니다. 그런데 파티가 끝날 때까지',
-        '보석이 사라진 줄 아는 사람은 아무도 없었어요.',
-    ),
-    (
-        '진술서만 읽어서는 왜 아무도 눈치채지 못했는지 알 수 없었습니다.',
-        '그래서 이번엔 범인의 입장에서 그날 밤을 재현해 보려 합니다.',
-    ),
-    (
-        '나라면 누구에게 먼저 말을 걸었을까요?',
-        '금고를 열려면 무엇부터 준비해야 했을까요?',
-        '현관에서 시작합니다. 보석을 손에 넣고 저택을 빠져나가 보죠.',
-    ),
-)
+# Keep the briefing editable beside the other dialogue scripts.
+DIALOGUE = tuple(tuple(textwrap.wrap(speech, width=37)) for _, speech in scene('INTRO'))
 
 
 def init():
