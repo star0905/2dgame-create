@@ -4,7 +4,7 @@ from math import hypot
 
 # Reuse the existing no-window IO contract without executing its test suite.
 support = Path(__file__).with_name('headless_verify.py')
-exec(compile(support.read_text().split('from sprite import SpriteAnimator')[0],
+exec(compile(support.read_text(encoding='utf-8').split('from sprite import SpriteAnimator')[0],
              str(support), 'exec'), {'__file__': str(support)})
 
 from npc import NPC

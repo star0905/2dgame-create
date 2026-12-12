@@ -2,7 +2,7 @@
 from pathlib import Path
 from types import SimpleNamespace
 support = Path(__file__).with_name('headless_verify.py')
-exec(compile(support.read_text().split('from sprite import SpriteAnimator')[0],
+exec(compile(support.read_text(encoding='utf-8').split('from sprite import SpriteAnimator')[0],
              str(support), 'exec'), {'__file__': str(support)})
 import play_mode as pm
 import game_framework as gf
